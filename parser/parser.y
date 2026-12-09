@@ -1,14 +1,11 @@
-
 %define parse.trace
-
-%expect 112
 
 %{
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../lexer/lexer.h"
-
+#include "../semantic/semantic.h"
 
 int yylex(void);
 void yyerror(const char *s);
@@ -20,6 +17,8 @@ void yyerror(const char *s);
     char *sval;
 }
 
+%left OR
+%left AND
 %left PLUS MINUS
 %left MULTIPLY_OP DIVIDE_OP
 %right POWER
@@ -43,15 +42,20 @@ void yyerror(const char *s);
 %token SOURCE_COMPUTER
 %token OBJECT_COMPUTER
 %token SPECIAL_NAMES
+%token DECIMAL_POINT
 %token FILE_CONTROL
 %token IO_CONTROL
 %token SELECT
 %token ASSIGN
+%token LINE
+%token SEQUENTIAL
 %token OF
 %token FD
 %token OR
+%token AND
 %token PIC
 %token PICTURE
+%token COMP
 %token VALUE
 %token VALUES
 
@@ -83,7 +87,18 @@ void yyerror(const char *s);
 %token STOP
 %token RUN
 %token GOBACK
+%token EXIT_TOKEN
+%token CONTINUE
+%token GO
+%token INITIALIZE
+%token ALPHANUMERIC_KW
+%token NUMERIC_KW
+%token CALL
+%token USING
+%token COPY
+%token LENGTH
 %token END
+%token END_READ
 
 %token PROGRAM
 %token ZERO
@@ -93,10 +108,13 @@ void yyerror(const char *s);
 %token SPACES
 
 %token DOT
+%token COLON
 %token PLUS
 %token MINUS
 %token EQUAL
 %token LESS
+%token GREATER
+%token THAN
 %token MULTIPLY_OP
 %token DIVIDE_OP
 %token POWER
@@ -189,7 +207,6 @@ void yyerror(const char *s);
 
 %start prog
 
-/* Libera valores descartados pelo parser */
 %destructor { free($$); } <sval>
 
 %%
@@ -218,8 +235,6 @@ divisions:
     | identification_division environment_division data_division procedure_division
     ;
 
-/* Identification Division */
-
 identification_division:
     IDENTIFICATION DIVISION DOT
     PROGRAM_ID DOT IDENTIFIER DOT
@@ -229,20 +244,48 @@ identification_division:
     }
     ;
 
-/* Environment Division */
-
 environment_division:
     ENVIRONMENT DIVISION DOT
     environment_sections
     ;
 
 environment_sections:
-    configuration_section
-    | input_output_section
-    | configuration_section input_output_section
-    | input_output_section configuration_section
-    | environment_sections file_control_section
+    %empty
+    | environment_sections configuration_section
+    | environment_sections input_output_section
     ;
+
+configuration_section:
+    CONFIGURATION SECTION DOT
+    configuration_paragraphs
+    ;
+
+configuration_paragraphs:
+    %empty
+  | configuration_paragraphs special_names_paragraph
+  | configuration_paragraphs SOURCE_COMPUTER DOT IDENTIFIER DOT { free($4); }
+  | configuration_paragraphs OBJECT_COMPUTER DOT IDENTIFIER DOT { free($4); }
+;
+
+special_names_paragraph:
+    SPECIAL_NAMES DOT special_names_clauses DOT
+  | SPECIAL_NAMES DOT
+;
+
+special_names_clauses:
+    DECIMAL_POINT IS COMMA
+  | DECIMAL_POINT COMMA
+;
+
+input_output_section:
+    INPUT_OUTPUT SECTION DOT
+    input_output_paragraphs
+    ;
+
+input_output_paragraphs:
+    %empty
+  | input_output_paragraphs file_control_section
+;
 
 file_control_section:
     FILE_CONTROL DOT select_clauses
@@ -276,8 +319,14 @@ select_options:
     %empty
   | select_options ORGANIZATION INDEXED
   | select_options ORGANIZATION IS INDEXED
+  | select_options ORGANIZATION SEQUENTIAL
+  | select_options ORGANIZATION IS SEQUENTIAL
+  | select_options ORGANIZATION LINE SEQUENTIAL
+  | select_options ORGANIZATION IS LINE SEQUENTIAL
   | select_options ACCESS MODE DYNAMIC
   | select_options ACCESS MODE IS DYNAMIC
+  | select_options ACCESS MODE SEQUENTIAL
+  | select_options ACCESS MODE IS SEQUENTIAL
   | select_options RECORD KEY IDENTIFIER
     {
         free($4);
@@ -317,37 +366,36 @@ fd_clauses:
 ;
 
 open_statement:
-    OPEN OUTPUT IDENTIFIER optional_dot
-    {
-        printf("OPEN OUTPUT encontrado: %s\n", $3);
-        free($3);
-    }
-  | OPEN INPUT IDENTIFIER optional_dot
-    {
-        printf("OPEN INPUT encontrado: %s\n", $3);
-        free($3);
-    }
-  | OPEN EXTEND IDENTIFIER optional_dot
-    {
-        printf("OPEN EXTEND encontrado: %s\n", $3);
-        free($3);
-    }
-  | OPEN IO IDENTIFIER optional_dot
-    {
-        printf("OPEN IO encontrado: %s\n", $3);
-        free($3);
-    }
+    OPEN open_items optional_dot
 ;
 
-configuration_section:
-    CONFIGURATION SECTION DOT
-    ;
+open_items:
+    open_item
+  | open_items open_item
+;
 
-input_output_section:
-    INPUT_OUTPUT SECTION DOT
-    ;
-
-/* Data Division */
+open_item:
+    OUTPUT IDENTIFIER
+    {
+        printf("OPEN OUTPUT encontrado: %s\n", $2);
+        free($2);
+    }
+  | INPUT IDENTIFIER
+    {
+        printf("OPEN INPUT encontrado: %s\n", $2);
+        free($2);
+    }
+  | EXTEND IDENTIFIER
+    {
+        printf("OPEN EXTEND encontrado: %s\n", $2);
+        free($2);
+    }
+  | IO IDENTIFIER
+    {
+        printf("OPEN IO encontrado: %s\n", $2);
+        free($2);
+    }
+;
 
 data_division:
     DATA DIVISION DOT
@@ -394,11 +442,18 @@ linkage_section:
     data_declarations
     ;
 
-
 data_declarations:
     %empty
     | data_declarations data_declaration
+    | data_declarations copy_statement
     ;
+
+copy_statement:
+    COPY IDENTIFIER DOT
+    {
+        free($2);
+    }
+;
 
 table_clause:
     %empty
@@ -412,29 +467,32 @@ table_clause:
         free($6);
     }
 ;
+
+usage_clause:
+    %empty
+  | COMP
+;
+
 data_declaration:
     data_level IDENTIFIER table_clause DOT
     {
         printf("Grupo de dados: nivel %s, nome %s\n", $1, $2);
-
         free($1);
         free($2);
     }
-  | data_level IDENTIFIER picture initial_value table_clause DOT
+  | data_level IDENTIFIER picture usage_clause initial_value table_clause DOT
     {
         printf("Variavel: nivel %s, nome %s\n", $1, $2);
         printf("Picture: %s\n", $3);
-
         free($1);
         free($2);
         free($3);
-        free($4);
+        free($5);
     }
-  | data_level IDENTIFIER picture table_clause DOT
+  | data_level IDENTIFIER picture usage_clause table_clause DOT
     {
         printf("Variavel: nivel %s, nome %s\n", $1, $2);
         printf("Picture: %s\n", $3);
-
         free($1);
         free($2);
         free($3);
@@ -464,25 +522,28 @@ initial_value:
     {
         $$ = $2;
     }
+    | VALUE IS value
+    {
+        $$ = $3;
+    }
     | VALUES value
     {
         $$ = $2;
     }
     ;
 
-
 expression:
     value
     {
         $$ = $1;
     }
+  | LPARENTHESIS expression RPARENTHESIS
+    {
+        $$ = $2;
+    }
   | expression PLUS expression
     {
         $$ = malloc(strlen($1) + strlen($3) + 4);
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
         sprintf($$, "%s + %s", $1, $3);
         free($1);
         free($3);
@@ -490,10 +551,6 @@ expression:
   | expression MINUS expression
     {
         $$ = malloc(strlen($1) + strlen($3) + 4);
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
         sprintf($$, "%s - %s", $1, $3);
         free($1);
         free($3);
@@ -501,10 +558,6 @@ expression:
   | expression MULTIPLY_OP expression
     {
         $$ = malloc(strlen($1) + strlen($3) + 4);
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
         sprintf($$, "%s * %s", $1, $3);
         free($1);
         free($3);
@@ -512,10 +565,6 @@ expression:
   | expression DIVIDE_OP expression
     {
         $$ = malloc(strlen($1) + strlen($3) + 4);
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
         sprintf($$, "%s / %s", $1, $3);
         free($1);
         free($3);
@@ -523,27 +572,27 @@ expression:
   | expression POWER expression
     {
         $$ = malloc(strlen($1) + strlen($3) + 5);
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
         sprintf($$, "%s ** %s", $1, $3);
         free($1);
         free($3);
     }
 ;
 
-/* Procedure Division */
-
 procedure_division:
-    PROCEDURE DIVISION DOT
+    PROCEDURE DIVISION procedure_using DOT
     procedure_body
     ;
+
+procedure_using:
+    %empty
+  | USING identifier_list { free($2); }
+;
 
 procedure_body:
     %empty
     | procedure_body paragraph
     | procedure_body statement
+    | procedure_body DOT
     ;
 
 paragraph:
@@ -552,9 +601,12 @@ paragraph:
         printf("Paragrafo: %s\n", $1);
         free($1);
     }
+  | PARAGRAPH_NAME SECTION DOT
+    {
+        printf("Section: %s\n", $1);
+        free($1);
+    }
 ;
-
-
 
 statement:
     display_statement
@@ -574,10 +626,69 @@ statement:
   | read_statement
   | start_statement
   | evaluate_statement
+  | exit_statement
+  | continue_statement
+  | goto_statement
+  | initialize_statement
+  | call_statement
+;
+
+exit_statement:
+    EXIT_TOKEN optional_dot
+;
+
+continue_statement:
+    CONTINUE optional_dot
+;
+
+goto_statement:
+    GO TO PARAGRAPH_NAME optional_dot
+    {
+        free($3);
+    }
+;
+
+initialize_statement:
+    INITIALIZE identifier_list initialize_replacing optional_dot
+    {
+        free($2);
+    }
+;
+
+initialize_replacing:
+    %empty
+  | REPLACING initialize_replacing_items
+;
+
+initialize_replacing_items:
+    initialize_replacing_item
+  | initialize_replacing_items initialize_replacing_item
+;
+
+initialize_replacing_item:
+    ALPHANUMERIC_KW BY value { free($3); }
+  | NUMERIC_KW BY value { free($3); }
+;
+
+call_statement:
+    CALL value call_using optional_dot
+    {
+        free($2);
+    }
+;
+
+call_using:
+    %empty
+  | USING identifier_list { free($2); }
 ;
 
 read_statement:
-    READ IDENTIFIER read_modifiers optional_dot
+    READ IDENTIFIER read_modifiers read_at_end_clauses END_READ optional_dot
+    {
+        printf("READ END-READ encontrado: %s\n", $2);
+        free($2);
+    }
+  | READ IDENTIFIER read_modifiers optional_dot
     {
         if ($3)
             printf("READ INTO encontrado: %s\n", $2);
@@ -592,7 +703,22 @@ read_statement:
     }
 ;
 
-/* [INTO x] [RECORD] [KEY [IS] x], em qualquer ordem */
+read_at_end_clauses:
+    at_end_clause
+  | not_at_end_clause
+  | at_end_clause not_at_end_clause
+;
+
+at_end_clause:
+    AT END statement_list
+  | END statement_list
+;
+
+not_at_end_clause:
+    NOT AT END statement_list
+  | NOT END statement_list
+;
+
 read_modifiers:
     %empty
     {
@@ -644,10 +770,6 @@ write_statement:
     }
 ;
 
-/* Clausulas condicionais de arquivo (READ / WRITE / START).
-   Sem END-xxx, o statement_list termina no proximo token que nao inicia
-   comando (NOT, ELSE, WHEN, nome de paragrafo, ...). Nao tem optional_dot
-   no fim: o ponto e consumido pelo ultimo comando da lista. */
 invalid_key_clauses:
     INVALID KEY statement_list
   | NOT INVALID KEY statement_list
@@ -708,11 +830,23 @@ when_clause:
     {
         free($2);
     }
+  | WHEN LESS value statement_list
+    {
+        free($3);
+    }
+  | WHEN GREATER value statement_list
+    {
+        free($3);
+    }
+  | WHEN IS NOT NUMERIC_KW statement_list
+  | WHEN IS NUMERIC_KW statement_list
+  | WHEN NOT NUMERIC_KW statement_list
+  | WHEN NUMERIC_KW statement_list
   | WHEN OTHER statement_list
 ;
 
 close_statement:
-    CLOSE IDENTIFIER optional_dot
+    CLOSE identifier_list optional_dot
     {
         printf("CLOSE encontrado: %s\n", $2);
         free($2);
@@ -720,18 +854,18 @@ close_statement:
 ;
 
 inspect_statement:
-    INSPECT IDENTIFIER TALLYING IDENTIFIER tallying_clauses optional_dot
+    INSPECT value TALLYING identifier_reference tallying_clauses optional_dot
     {
         printf("INSPECT TALLYING encontrado.\n");
         free($2);
         free($4);
     }
-  | INSPECT IDENTIFIER REPLACING replacing_clauses optional_dot
+  | INSPECT value REPLACING replacing_clauses optional_dot
     {
         printf("INSPECT REPLACING encontrado.\n");
         free($2);
     }
-  | INSPECT IDENTIFIER CONVERTING value TO value optional_dot
+  | INSPECT value CONVERTING value TO value optional_dot
     {
         printf("INSPECT CONVERTING encontrado.\n");
         free($2);
@@ -807,7 +941,7 @@ tallying_clause:
 ;
 
 compute_statement:
-    COMPUTE IDENTIFIER EQUAL expression optional_dot
+    COMPUTE identifier_reference EQUAL expression optional_dot
     {
         printf("COMPUTE encontrado: %s\n", $2);
         free($2);
@@ -816,7 +950,7 @@ compute_statement:
 ;
 
 set_statement:
-    SET IDENTIFIER TO value optional_dot
+    SET identifier_reference TO value optional_dot
     {
         printf("SET encontrado.\n");
         free($2);
@@ -825,28 +959,23 @@ set_statement:
 ;
 
 if_statement:
-    /* IF com encerramento implícito, sem ELSE */
     IF condition statement_list %prec IF_WITHOUT_ELSE
     {
         printf("IF encontrado.\n");
     }
-
   | IF condition statement_list ELSE statement_list
     {
         printf("IF ELSE encontrado.\n");
     }
-
   | IF condition statement_list END_IF optional_dot
     {
         printf("IF END-IF encontrado.\n");
     }
-
   | IF condition statement_list ELSE statement_list END_IF optional_dot
     {
         printf("IF ELSE END-IF encontrado.\n");
     }
 ;
-
 
 statement_list:
     %empty
@@ -877,15 +1006,57 @@ perform_statement:
         printf("PERFORM UNTIL encontrado: %s\n", $2);
         free($2);
     }
+  | PERFORM PARAGRAPH_NAME VARYING identifier_reference FROM value BY value UNTIL condition optional_dot
+    {
+        printf("PERFORM VARYING encontrado: %s\n", $2);
+        free($2);
+        free($4);
+        free($6);
+        free($8);
+    }
+  | PERFORM VARYING identifier_reference FROM value BY value UNTIL condition statement_list END_PERFORM optional_dot
+    {
+        printf("PERFORM VARYING inline encontrado.\n");
+        free($3);
+        free($5);
+        free($7);
+    }
 ;
 
 condition:
-    value EQUAL value
+    LPARENTHESIS condition RPARENTHESIS
+  | condition AND condition
+  | condition OR condition
+  | condition OR value
+    {
+        free($3);
+    }
+  | value EQUAL value
     {
         free($1);
         free($3);
     }
+  | value NOT EQUAL value
+    {
+        free($1);
+        free($4);
+    }
   | value GREATERTHAN value
+    {
+        free($1);
+        free($3);
+    }
+  | value GREATER THAN value
+    {
+        free($1);
+        free($4);
+    }
+  | value GREATER value
+    {
+        free($1);
+        free($3);
+    }
+  | value LESS value
     {
         free($1);
         free($3);
@@ -900,9 +1071,13 @@ condition:
         free($1);
         free($3);
     }
-  | condition OR value
+  | value IS NUMERIC_KW
     {
-        free($3);
+        free($1);
+    }
+  | value IS NOT NUMERIC_KW
+    {
+        free($1);
     }
 ;
 
@@ -951,37 +1126,23 @@ identifier_list:
   | identifier_list identifier_reference
     {
         char *temp = realloc($1, strlen($1) + strlen($2) + 2);
-
-        if (temp == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         strcat(temp, " ");
         strcat(temp, $2);
-
         $$ = temp;
         free($2);
     }
   | identifier_list COMMA identifier_reference
     {
         char *temp = realloc($1, strlen($1) + strlen($3) + 2);
-
-        if (temp == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         strcat(temp, " ");
         strcat(temp, $3);
-
         $$ = temp;
         free($3);
     }
 ;
 
 accept_statement:
-    ACCEPT IDENTIFIER DOT
+    ACCEPT identifier_reference optional_dot
     {
         printf("Comando ACCEPT encontrado.\n");
         free($2);
@@ -1036,17 +1197,14 @@ value:
     {
         $$ = strdup("SPACES");
     }
-  | FUNCTION IDENTIFIER LPARENTHESIS IDENTIFIER RPARENTHESIS
+  | LENGTH OF identifier_reference
+    {
+        $$ = $3;
+    }
+  | FUNCTION IDENTIFIER LPARENTHESIS identifier_reference RPARENTHESIS
     {
         $$ = malloc(strlen($2) + strlen($4) + 11);
-
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         sprintf($$, "FUNCTION %s(%s)", $2, $4);
-
         free($2);
         free($4);
     }
@@ -1061,31 +1219,20 @@ value_list:
   | value_list value
     {
         char *temp = realloc($1, strlen($1) + strlen($2) + 2);
-
-        if (temp == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         strcat(temp, " ");
         strcat(temp, $2);
-
         $$ = temp;
         free($2);
     }
 ;
 
 arithmetic_statement:
-
-    /* ADD: valores TO identificadores */
     ADD value_list TO identifier_list optional_dot
     {
         printf("Comando ADD encontrado.\n");
         free($2);
         free($4);
     }
-
-    /* ADD: valores TO identificadores GIVING */
   | ADD value_list TO identifier_list GIVING identifier_list optional_dot
     {
         printf("Comando ADD com GIVING encontrado.\n");
@@ -1093,32 +1240,24 @@ arithmetic_statement:
         free($4);
         free($6);
     }
-
-    /* ADD: valores GIVING identificadores */
   | ADD value_list GIVING identifier_list optional_dot
     {
         printf("Comando ADD com GIVING encontrado.\n");
         free($2);
         free($4);
     }
-
-    /* ADD: ON SIZE ERROR */
   | ADD value_list TO identifier_list on_size_error optional_dot
     {
         printf("Comando ADD com ON SIZE ERROR encontrado.\n");
         free($2);
         free($4);
     }
-
-    /* SUBTRACT: FROM */
   | SUBTRACT value_list FROM identifier_list optional_dot
     {
         printf("Comando SUBTRACT encontrado.\n");
         free($2);
         free($4);
     }
-
-    /* SUBTRACT: FROM GIVING */
   | SUBTRACT value_list FROM identifier_list GIVING identifier_list optional_dot
     {
         printf("Comando SUBTRACT com GIVING encontrado.\n");
@@ -1126,16 +1265,12 @@ arithmetic_statement:
         free($4);
         free($6);
     }
-
-    /* MULTIPLY: BY */
   | MULTIPLY value BY identifier_list optional_dot
     {
         printf("Comando MULTIPLY encontrado.\n");
         free($2);
         free($4);
     }
-
-    /* MULTIPLY: BY GIVING */
   | MULTIPLY value BY identifier_list GIVING identifier_list optional_dot
     {
         printf("Comando MULTIPLY com GIVING encontrado.\n");
@@ -1143,8 +1278,6 @@ arithmetic_statement:
         free($4);
         free($6);
     }
-
-    /* DIVIDE: BY GIVING REMAINDER */
   | DIVIDE value BY value GIVING identifier_list REMAINDER identifier_list optional_dot
     {
         printf("Comando DIVIDE com GIVING e REMAINDER encontrado.\n");
@@ -1153,8 +1286,6 @@ arithmetic_statement:
         free($6);
         free($8);
     }
-
-    /* DIVIDE: INTO GIVING */
   | DIVIDE value INTO identifier_reference GIVING identifier_list optional_dot
     {
         printf("Comando DIVIDE com GIVING encontrado.\n");
@@ -1183,42 +1314,29 @@ identifier_reference:
   | IDENTIFIER OF IDENTIFIER
     {
         $$ = malloc(strlen($1) + strlen($3) + 5);
-
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         sprintf($$, "%s OF %s", $1, $3);
-
         free($1);
         free($3);
     }
   | IDENTIFIER LPARENTHESIS subscript RPARENTHESIS
     {
         $$ = malloc(strlen($1) + strlen($3) + 3);
-
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         sprintf($$, "%s(%s)", $1, $3);
-
         free($1);
         free($3);
+    }
+  | IDENTIFIER LPARENTHESIS subscript COLON subscript RPARENTHESIS
+    {
+        $$ = malloc(strlen($1) + strlen($3) + strlen($5) + 4);
+        sprintf($$, "%s(%s:%s)", $1, $3, $5);
+        free($1);
+        free($3);
+        free($5);
     }
   | IDENTIFIER LPARENTHESIS subscript COMMA subscript RPARENTHESIS
     {
         $$ = malloc(strlen($1) + strlen($3) + strlen($5) + 4);
-
-        if ($$ == NULL) {
-            perror("Erro de memoria");
-            exit(EXIT_FAILURE);
-        }
-
         sprintf($$, "%s(%s,%s)", $1, $3, $5);
-
         free($1);
         free($3);
         free($5);
@@ -1226,11 +1344,11 @@ identifier_reference:
 ;
 
 stop_statement:
-    STOP RUN DOT
+    STOP RUN optional_dot
     {
         printf("STOP RUN encontrado.\n");
     }
-    | GOBACK DOT
+    | GOBACK optional_dot
     {
         printf("GOBACK encontrado.\n");
     }
