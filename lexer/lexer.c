@@ -4,6 +4,272 @@
 #include <strings.h>
 #include <ctype.h>
 #include <stdbool.h>
+#include "lexer.h"
+#include "parser/parser.tab.h"
+
+size_t currentToken = 0;
+
+// Lê cada token salvo no meu vetor e passa para o bison
+int yylex(void) {
+
+    if (currentToken >= tokens.length) {
+        return 0;
+    }
+
+    struct Token t = tokens.items[currentToken++];
+
+    if (strcmp(t.tokencategory, "IDENTIFICATION") == 0)
+        return IDENTIFICATION;
+
+    else if (strcmp(t.tokencategory, "ENVIRONMENT") == 0)
+        return ENVIRONMENT;
+
+    else if (strcmp(t.tokencategory, "DATA") == 0)
+        return DATA;
+
+    else if (strcmp(t.tokencategory, "PROCEDURE") == 0)
+        return PROCEDURE;
+
+    else if (strcmp(t.tokencategory, "DIVISION") == 0)
+        return DIVISION;
+
+    else if (strcmp(t.tokencategory, "SECTION") == 0)
+        return SECTION;
+
+    else if (strcmp(t.tokencategory, "PROGRAM-ID") == 0)
+        return PROGRAM_ID;
+
+    else if (strcmp(t.tokencategory, "CONFIGURATION") == 0)
+        return CONFIGURATION;
+
+    else if (strcmp(t.tokencategory, "INPUT-OUTPUT") == 0)
+        return INPUT_OUTPUT;
+
+    else if (strcmp(t.tokencategory, "FILE") == 0)
+        return FILE_TOKEN;
+
+    else if (strcmp(t.tokencategory, "WORKING-STORAGE") == 0)
+        return WORKING_STORAGE;
+
+    else if (strcmp(t.tokencategory, "LOCAL-STORAGE") == 0)
+        return LOCAL_STORAGE;
+
+    else if (strcmp(t.tokencategory, "LINKAGE") == 0)
+        return LINKAGE;
+
+    else if (strcmp(t.tokencategory, "SCREEN") == 0)
+        return SCREEN;
+
+    else if (strcmp(t.tokencategory, "SOURCE-COMPUTER") == 0)
+        return SOURCE_COMPUTER;
+
+    else if (strcmp(t.tokencategory, "OBJECT-COMPUTER") == 0)
+        return OBJECT_COMPUTER;
+
+    else if (strcmp(t.tokencategory, "SPECIAL-NAMES") == 0)
+        return SPECIAL_NAMES;
+
+    else if (strcmp(t.tokencategory, "FILE-CONTROL") == 0)
+        return FILE_CONTROL;
+
+    else if (strcmp(t.tokencategory, "I-O-CONTROL") == 0)
+        return IO_CONTROL;
+
+    else if (strcmp(t.tokencategory, "SELECT") == 0)
+        return SELECT;
+
+    else if (strcmp(t.tokencategory, "ASSIGN") == 0)
+        return ASSIGN;
+
+    else if (strcmp(t.tokencategory, "PIC") == 0)
+        return PIC;
+
+    else if (strcmp(t.tokencategory, "PICTURE") == 0)
+        return PICTURE;
+
+    else if (strcmp(t.tokencategory, "VALUE") == 0)
+        return VALUE;
+
+    else if (strcmp(t.tokencategory, "VALUES") == 0)
+        return VALUES;
+
+    else if (strcmp(t.tokencategory, "DISPLAY") == 0)
+        return DISPLAY;
+
+    else if (strcmp(t.tokencategory, "ACCEPT") == 0)
+        return ACCEPT;
+
+    else if (strcmp(t.tokencategory, "MOVE") == 0)
+        return MOVE;
+
+    else if (strcmp(t.tokencategory, "TO") == 0)
+        return TO;
+
+    else if (strcmp(t.tokencategory, "PERFORM") == 0)
+        return PERFORM;
+
+    else if (strcmp(t.tokencategory, "VARYING") == 0)
+        return VARYING;
+
+    else if (strcmp(t.tokencategory, "FROM") == 0)
+        return FROM;
+
+    else if (strcmp(t.tokencategory, "BY") == 0)
+        return BY;
+
+    else if (strcmp(t.tokencategory, "UNTIL") == 0)
+        return UNTIL;
+
+    else if (strcmp(t.tokencategory, "TIMES") == 0)
+        return TIMES;
+
+    else if (strcmp(t.tokencategory, "END-PERFORM") == 0)
+        return END_PERFORM;
+
+    else if (strcmp(t.tokencategory, "IF") == 0)
+        return IF;
+
+    else if (strcmp(t.tokencategory, "THEN") == 0)
+        return THEN;
+
+    else if (strcmp(t.tokencategory, "ELSE") == 0)
+        return ELSE;
+
+    else if (strcmp(t.tokencategory, "END-IF") == 0)
+        return END_IF;
+
+    else if (strcmp(t.tokencategory, "ADD") == 0)
+        return ADD;
+
+    else if (strcmp(t.tokencategory, "SUBTRACT") == 0)
+        return SUBTRACT;
+
+    else if (strcmp(t.tokencategory, "MULTIPLY") == 0)
+        return MULTIPLY;
+
+    else if (strcmp(t.tokencategory, "DIVIDE") == 0)
+        return DIVIDE;
+
+    else if (strcmp(t.tokencategory, "COMPUTE") == 0)
+        return COMPUTE;
+
+    else if (strcmp(t.tokencategory, "GIVING") == 0)
+        return GIVING;
+
+    else if (strcmp(t.tokencategory, "STOP") == 0)
+        return STOP;
+
+    else if (strcmp(t.tokencategory, "RUN") == 0)
+        return RUN;
+
+    else if (strcmp(t.tokencategory, "GOBACK") == 0)
+        return GOBACK;
+
+    else if (strcmp(t.tokencategory, "END") == 0)
+        return END;
+
+    else if (strcmp(t.tokencategory, "PROGRAM") == 0)
+        return PROGRAM;
+
+    else if (strcmp(t.tokencategory, "ZERO") == 0)
+        return ZERO;
+
+    else if (strcmp(t.tokencategory, "ZEROS") == 0)
+        return ZEROS;
+
+    else if (strcmp(t.tokencategory, "ZEROES") == 0)
+        return ZEROES;
+
+    else if (strcmp(t.tokencategory, "SPACE") == 0)
+        return SPACE;
+
+    else if (strcmp(t.tokencategory, "SPACES") == 0)
+        return SPACES;
+
+    else if (strcmp(t.tokencategory, "DOT") == 0)
+        return DOT;
+
+    else if (strcmp(t.tokencategory, "PLUS") == 0)
+        return PLUS;
+
+    else if (strcmp(t.tokencategory, "MINUS") == 0)
+        return MINUS;
+
+    else if (strcmp(t.tokencategory, "EQUAL") == 0)
+        return EQUAL;
+
+    else if (strcmp(t.tokencategory, "LESS") == 0)
+        return LESS;
+
+    else if (strcmp(t.tokencategory, "GREATERTHAN") == 0)
+        return GREATERTHAN;
+
+    else if (strcmp(t.tokencategory, "EQUALORLESS") == 0)
+        return EQUALORLESS;
+
+    else if (strcmp(t.tokencategory, "EQUALORGREATER") == 0)
+        return EQUALORGREATER;
+
+    else if (strcmp(t.tokencategory, "LPARENTHESIS") == 0)
+        return LPARENTHESIS;
+
+    else if (strcmp(t.tokencategory, "RPARENTHESIS") == 0)
+        return RPARENTHESIS;
+
+    else if (strcmp(t.tokencategory, "FILE") == 0)
+        return FILE_TOKEN;
+
+    else if (strcmp(t.tokencategory, "INTO") == 0)
+        return INTO;
+
+    // Tokens com valor semântico
+    else if (strcmp(t.tokencategory, "IDENTIFIER") == 0) {
+        yylval.sval = strdup(t.lexeme);
+
+        if (yylval.sval == NULL) {
+            fprintf(stderr, "Erro: memoria insuficiente.\n");
+            exit(EXIT_FAILURE);
+        }
+
+        return IDENTIFIER;
+    }
+
+    else if (strcmp(t.tokencategory, "NUMERIC") == 0) {
+        yylval.sval = strdup(t.lexeme);
+
+        if (yylval.sval == NULL) {
+            fprintf(stderr, "Erro: memoria insuficiente.\n");
+            exit(EXIT_FAILURE);
+        }
+
+        return NUMERIC;
+    }
+
+    else if (strcmp(t.tokencategory, "ALPHANUMERIC") == 0) {
+        yylval.sval = strdup(t.lexeme);
+
+        if (yylval.sval == NULL) {
+            fprintf(stderr, "Erro: memoria insuficiente.\n");
+            exit(EXIT_FAILURE);
+        }
+
+        return ALPHANUMERIC;
+    }
+
+    else if (strcmp(t.tokencategory, "TOK_ERROR") == 0) {
+        fprintf(stderr,
+                "Erro lexico na linha %d, coluna %d: %s\n",
+                t.line, t.column, t.lexeme);
+
+        return YYUNDEF;
+    }
+
+    fprintf(stderr,
+            "Token nao reconhecido pelo parser: %s\n",
+            t.tokencategory);
+
+    return YYUNDEF;
+}
 
 // Error Handling 
 // Inspiration - https://www.lowlevelcraft.com/tasks/lexer-error-handling
@@ -56,7 +322,6 @@ bool isNumber(char* lexeme) {
     if (lexeme[start] == '\0')
         return false;
 
-    // ??
     for (int i = start; lexeme[i] != '\0'; i++) {
         char c = lexeme[i];
 
@@ -160,19 +425,6 @@ bool isGreater (char * lexeme) {
     }
     return false;
 }
-
-struct Token{
-    char* tokencategory;
-    char* lexeme;
-    int line;
-    int column;
-};
-
-struct TokenList {
-    struct Token* items;
-    size_t length;
-    size_t capacity;
-};
 
 struct TokenList tokens = { NULL, 0, 0 };
 
@@ -308,7 +560,7 @@ void appendToLexeme(char* s, size_t size, int character, int line, int column, i
     }
 }
 
-// Paragrafos que sao so documentacao e sao ignorados como comentario (ex: AUTHOR. Enio Basso.)
+// Paragrafos que sao so documentacao e sao ignorados como comentario
 static char* commentEntryKeywords[] = {
     "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS",
     NULL // fim da lista
@@ -478,22 +730,4 @@ void readCharByChar(char * file) {
     }
     
     fclose(filePointer);
-}
-
-int main(int argc, char* argv[]) {
-    char* file = "cobol_code.cbl";
-    if (argc > 1)
-        file = argv[1];
-
-    readCharByChar(file);
-
-    printf("LINHA  COLUNA  CATEGORIA        LEXEMA\n");
-    for (size_t i = 0; i < tokens.length; i++) {
-        struct Token t = tokens.items[i];
-        printf("%5d  %6d  %-15s  %s\n", t.line, t.column, t.tokencategory, t.lexeme);
-    }
-
-    freeTokens();
-    return 0;
-
 }
