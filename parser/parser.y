@@ -1,6 +1,8 @@
 
 %define parse.trace
 
+%expect 112
+
 %{
 #include <stdio.h>
 #include <stdlib.h>
@@ -145,6 +147,28 @@ void yyerror(const char *s);
 %token WRITE
 %token READ
 %token REWRITE
+%token ORGANIZATION
+%token ACCESS
+%token MODE
+%token DYNAMIC
+%token RECORD
+%token KEY
+%token ALTERNATE
+%token STATUS
+%token IS
+%token BLOCK
+%token CONTAINS
+%token RECORDS
+
+%token START
+%token INVALID
+%token NOT
+%token WITH
+%token NO
+%token ADVANCING
+%token EVALUATE
+%token OTHER
+%token END_EVALUATE
 
 %type <sval> value
 %type <sval> data_level
@@ -157,6 +181,11 @@ void yyerror(const char *s);
 %type <sval> display_argument
 %type <sval> display_arguments
 %type <sval> subscript
+%type <ival> read_modifiers
+
+%precedence IF_WITHOUT_ELSE
+%precedence ELSE
+
 
 %start prog
 
@@ -225,14 +254,67 @@ select_clauses:
 ;
 
 select_clause:
-    SELECT IDENTIFIER ASSIGN TO ALPHANUMERIC DOT
+    SELECT IDENTIFIER ASSIGN TO assign_target select_options DOT
     {
         printf("SELECT encontrado: %s\n", $2);
         free($2);
+    }
+;
+
+assign_target:
+    IDENTIFIER
+    {
+        free($1);
+    }
+  | ALPHANUMERIC
+    {
+        free($1);
+    }
+;
+
+select_options:
+    %empty
+  | select_options ORGANIZATION INDEXED
+  | select_options ORGANIZATION IS INDEXED
+  | select_options ACCESS MODE DYNAMIC
+  | select_options ACCESS MODE IS DYNAMIC
+  | select_options RECORD KEY IDENTIFIER
+    {
+        free($4);
+    }
+  | select_options RECORD KEY IS IDENTIFIER
+    {
+        free($5);
+    }
+  | select_options ALTERNATE RECORD KEY IDENTIFIER
+    {
+        free($5);
+    }
+  | select_options ALTERNATE RECORD KEY IS IDENTIFIER
+    {
+        free($6);
+    }
+  | select_options FILE_TOKEN STATUS IDENTIFIER
+    {
+        free($4);
+    }
+  | select_options FILE_TOKEN STATUS IS IDENTIFIER
+    {
         free($5);
     }
 ;
 
+fd_clauses:
+    %empty
+  | fd_clauses BLOCK CONTAINS NUMERIC RECORDS
+    {
+        free($4);
+    }
+  | fd_clauses RECORD CONTAINS NUMERIC CHARACTERS
+    {
+        free($4);
+    }
+;
 
 open_statement:
     OPEN OUTPUT IDENTIFIER optional_dot
@@ -290,12 +372,13 @@ file_descriptions:
 ;
 
 file_description:
-    FD IDENTIFIER DOT data_declarations
+    FD IDENTIFIER fd_clauses DOT data_declarations
     {
         printf("FD encontrado: %s\n", $2);
         free($2);
     }
 ;
+
 working_storage_section:
     WORKING_STORAGE SECTION DOT
     data_declarations
@@ -488,6 +571,52 @@ statement:
   | open_statement
   | close_statement
   | write_statement
+  | read_statement
+  | start_statement
+  | evaluate_statement
+;
+
+read_statement:
+    READ IDENTIFIER read_modifiers optional_dot
+    {
+        if ($3)
+            printf("READ INTO encontrado: %s\n", $2);
+        else
+            printf("READ encontrado: %s\n", $2);
+        free($2);
+    }
+  | READ IDENTIFIER read_modifiers invalid_key_clauses
+    {
+        printf("READ com INVALID KEY encontrado: %s\n", $2);
+        free($2);
+    }
+;
+
+/* [INTO x] [RECORD] [KEY [IS] x], em qualquer ordem */
+read_modifiers:
+    %empty
+    {
+        $$ = 0;
+    }
+  | read_modifiers INTO IDENTIFIER
+    {
+        free($3);
+        $$ = 1;
+    }
+  | read_modifiers RECORD
+    {
+        $$ = $1;
+    }
+  | read_modifiers KEY IDENTIFIER
+    {
+        free($3);
+        $$ = $1;
+    }
+  | read_modifiers KEY IS IDENTIFIER
+    {
+        free($4);
+        $$ = $1;
+    }
 ;
 
 write_statement:
@@ -496,6 +625,90 @@ write_statement:
         printf("WRITE encontrado: %s\n", $2);
         free($2);
     }
+  | WRITE IDENTIFIER FROM value optional_dot
+    {
+        printf("WRITE FROM encontrado: %s\n", $2);
+        free($2);
+        free($4);
+    }
+  | WRITE IDENTIFIER invalid_key_clauses
+    {
+        printf("WRITE com INVALID KEY encontrado: %s\n", $2);
+        free($2);
+    }
+  | WRITE IDENTIFIER FROM value invalid_key_clauses
+    {
+        printf("WRITE FROM com INVALID KEY encontrado: %s\n", $2);
+        free($2);
+        free($4);
+    }
+;
+
+/* Clausulas condicionais de arquivo (READ / WRITE / START).
+   Sem END-xxx, o statement_list termina no proximo token que nao inicia
+   comando (NOT, ELSE, WHEN, nome de paragrafo, ...). Nao tem optional_dot
+   no fim: o ponto e consumido pelo ultimo comando da lista. */
+invalid_key_clauses:
+    INVALID KEY statement_list
+  | NOT INVALID KEY statement_list
+  | INVALID KEY statement_list NOT INVALID KEY statement_list
+;
+
+start_statement:
+    START IDENTIFIER start_key optional_dot
+    {
+        printf("START encontrado: %s\n", $2);
+        free($2);
+    }
+  | START IDENTIFIER start_key invalid_key_clauses
+    {
+        printf("START com INVALID KEY encontrado: %s\n", $2);
+        free($2);
+    }
+;
+
+start_key:
+    KEY start_is start_relation start_to value
+    {
+        free($5);
+    }
+;
+
+start_is:
+    %empty
+  | IS
+;
+
+start_to:
+    %empty
+  | TO
+;
+
+start_relation:
+    EQUAL
+  | GREATERTHAN
+  | EQUALORGREATER
+;
+
+evaluate_statement:
+    EVALUATE value when_clauses END_EVALUATE optional_dot
+    {
+        printf("EVALUATE encontrado.\n");
+        free($2);
+    }
+;
+
+when_clauses:
+    when_clause
+  | when_clauses when_clause
+;
+
+when_clause:
+    WHEN value statement_list
+    {
+        free($2);
+    }
+  | WHEN OTHER statement_list
 ;
 
 close_statement:
@@ -612,13 +825,25 @@ set_statement:
 ;
 
 if_statement:
-    IF condition statement_list END_IF optional_dot
+    /* IF com encerramento implícito, sem ELSE */
+    IF condition statement_list %prec IF_WITHOUT_ELSE
     {
         printf("IF encontrado.\n");
     }
-  | IF condition statement_list ELSE statement_list END_IF optional_dot
+
+  | IF condition statement_list ELSE statement_list
     {
         printf("IF ELSE encontrado.\n");
+    }
+
+  | IF condition statement_list END_IF optional_dot
+    {
+        printf("IF END-IF encontrado.\n");
+    }
+
+  | IF condition statement_list ELSE statement_list END_IF optional_dot
+    {
+        printf("IF ELSE END-IF encontrado.\n");
     }
 ;
 
@@ -632,6 +857,11 @@ display_statement:
     DISPLAY display_arguments optional_dot
     {
         printf("Comando DISPLAY encontrado.\n");
+        free($2);
+    }
+  | DISPLAY display_arguments WITH NO ADVANCING optional_dot
+    {
+        printf("Comando DISPLAY WITH NO ADVANCING encontrado.\n");
         free($2);
     }
 ;

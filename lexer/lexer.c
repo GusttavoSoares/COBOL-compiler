@@ -333,8 +333,36 @@ int yylex(void) {
     else if (strcmp(t.tokencategory, "EXTEND") == 0)
         return EXTEND;
 
-    else if (strcmp(t.tokencategory, "IO") == 0)
+    else if (strcmp(t.tokencategory, "IO") == 0 ||
+             strcmp(t.tokencategory, "I-O") == 0)
         return IO;
+
+    else if (strcmp(t.tokencategory, "START") == 0)
+        return START;
+
+    else if (strcmp(t.tokencategory, "INVALID") == 0)
+        return INVALID;
+
+    else if (strcmp(t.tokencategory, "NOT") == 0)
+        return NOT;
+
+    else if (strcmp(t.tokencategory, "WITH") == 0)
+        return WITH;
+
+    else if (strcmp(t.tokencategory, "NO") == 0)
+        return NO;
+
+    else if (strcmp(t.tokencategory, "ADVANCING") == 0)
+        return ADVANCING;
+
+    else if (strcmp(t.tokencategory, "EVALUATE") == 0)
+        return EVALUATE;
+
+    else if (strcmp(t.tokencategory, "OTHER") == 0)
+        return OTHER;
+
+    else if (strcmp(t.tokencategory, "END-EVALUATE") == 0)
+        return END_EVALUATE;
 
     else if (strcmp(t.tokencategory, "CLOSE") == 0)
         return CLOSE;
@@ -344,9 +372,45 @@ int yylex(void) {
 
     else if (strcmp(t.tokencategory, "READ") == 0)
         return READ;
-        
+
     else if (strcmp(t.tokencategory, "REWRITE") == 0)
         return REWRITE;
+
+    else if (strcmp(t.tokencategory, "ORGANIZATION") == 0)
+        return ORGANIZATION;
+
+    else if (strcmp(t.tokencategory, "ACCESS") == 0)
+        return ACCESS;
+
+    else if (strcmp(t.tokencategory, "MODE") == 0)
+        return MODE;
+
+    else if (strcmp(t.tokencategory, "DYNAMIC") == 0)
+        return DYNAMIC;
+
+    else if (strcmp(t.tokencategory, "RECORD") == 0)
+        return RECORD;
+
+    else if (strcmp(t.tokencategory, "KEY") == 0)
+        return KEY;
+
+    else if (strcmp(t.tokencategory, "ALTERNATE") == 0)
+        return ALTERNATE;
+
+    else if (strcmp(t.tokencategory, "STATUS") == 0)
+        return STATUS;
+
+    else if (strcmp(t.tokencategory, "IS") == 0)
+        return IS;
+
+    else if (strcmp(t.tokencategory, "BLOCK") == 0)
+        return BLOCK;
+
+    else if (strcmp(t.tokencategory, "CONTAINS") == 0)
+        return CONTAINS;
+
+    else if (strcmp(t.tokencategory, "RECORDS") == 0)
+        return RECORDS;
 
     else if (strcmp(t.tokencategory, "ERROR") == 0)
         return ERROR;
@@ -632,6 +696,10 @@ static char* keywords[] = {
     "REPLACING", "FIRST", "CONVERTING", "FOR", "FD", 
     "OPEN", "INPUT", "OUTPUT", "EXTEND", "IO",
     "CLOSE", "WRITE", "READ", "REWRITE",
+    "ORGANIZATION", "ACCESS", "MODE", "DYNAMIC",
+    "RECORD", "KEY", "ALTERNATE", "STATUS", "IS", "BLOCK", "CONTAINS", "RECORDS", "INTO",
+    "I-O", "START", "INVALID", "NOT", "WITH", "NO", "ADVANCING",
+    "EVALUATE", "OTHER", "END-EVALUATE", "EQUAL",
 
     NULL // fim da lista
 };
