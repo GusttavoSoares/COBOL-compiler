@@ -46,6 +46,7 @@ void yyerror(const char *s);
 %token SELECT
 %token ASSIGN
 %token OF
+%token FD
 %token OR
 %token PIC
 %token PICTURE
@@ -135,6 +136,16 @@ void yyerror(const char *s);
 %token FIRST
 %token CONVERTING
 
+%token OPEN
+%token INPUT
+%token OUTPUT
+%token EXTEND
+%token IO
+%token CLOSE
+%token WRITE
+%token READ
+%token REWRITE
+
 %type <sval> value
 %type <sval> data_level
 %type <sval> picture
@@ -201,7 +212,50 @@ environment_sections:
     | input_output_section
     | configuration_section input_output_section
     | input_output_section configuration_section
+    | environment_sections file_control_section
     ;
+
+file_control_section:
+    FILE_CONTROL DOT select_clauses
+;
+
+select_clauses:
+    select_clause
+  | select_clauses select_clause
+;
+
+select_clause:
+    SELECT IDENTIFIER ASSIGN TO ALPHANUMERIC DOT
+    {
+        printf("SELECT encontrado: %s\n", $2);
+        free($2);
+        free($5);
+    }
+;
+
+
+open_statement:
+    OPEN OUTPUT IDENTIFIER optional_dot
+    {
+        printf("OPEN OUTPUT encontrado: %s\n", $3);
+        free($3);
+    }
+  | OPEN INPUT IDENTIFIER optional_dot
+    {
+        printf("OPEN INPUT encontrado: %s\n", $3);
+        free($3);
+    }
+  | OPEN EXTEND IDENTIFIER optional_dot
+    {
+        printf("OPEN EXTEND encontrado: %s\n", $3);
+        free($3);
+    }
+  | OPEN IO IDENTIFIER optional_dot
+    {
+        printf("OPEN IO encontrado: %s\n", $3);
+        free($3);
+    }
+;
 
 configuration_section:
     CONFIGURATION SECTION DOT
@@ -227,9 +281,21 @@ data_sections:
     ;
 
 file_section:
-    FILE_TOKEN SECTION DOT
-    ;
+    FILE_TOKEN SECTION DOT file_descriptions
+;
 
+file_descriptions:
+    %empty
+  | file_descriptions file_description
+;
+
+file_description:
+    FD IDENTIFIER DOT data_declarations
+    {
+        printf("FD encontrado: %s\n", $2);
+        free($2);
+    }
+;
 working_storage_section:
     WORKING_STORAGE SECTION DOT
     data_declarations
@@ -419,6 +485,25 @@ statement:
   | set_statement
   | search_statement
   | inspect_statement
+  | open_statement
+  | close_statement
+  | write_statement
+;
+
+write_statement:
+    WRITE IDENTIFIER optional_dot
+    {
+        printf("WRITE encontrado: %s\n", $2);
+        free($2);
+    }
+;
+
+close_statement:
+    CLOSE IDENTIFIER optional_dot
+    {
+        printf("CLOSE encontrado: %s\n", $2);
+        free($2);
+    }
 ;
 
 inspect_statement:

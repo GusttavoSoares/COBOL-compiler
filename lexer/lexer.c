@@ -274,7 +274,7 @@ int yylex(void) {
         return SEARCH;
 
     else if (strcmp(t.tokencategory, "AT") == 0)
-    return AT;
+        return AT;
 
     else if (strcmp(t.tokencategory, "WHEN") == 0)
         return WHEN;
@@ -317,6 +317,36 @@ int yylex(void) {
 
     else if (strcmp(t.tokencategory, "FOR") == 0)
         return FOR;
+    
+    else if (strcmp(t.tokencategory, "FD") == 0)
+        return FD;
+
+    else if (strcmp(t.tokencategory, "OPEN") == 0)
+    return OPEN;
+
+    else if (strcmp(t.tokencategory, "INPUT") == 0)
+        return INPUT;
+
+    else if (strcmp(t.tokencategory, "OUTPUT") == 0)
+        return OUTPUT;
+
+    else if (strcmp(t.tokencategory, "EXTEND") == 0)
+        return EXTEND;
+
+    else if (strcmp(t.tokencategory, "IO") == 0)
+        return IO;
+
+    else if (strcmp(t.tokencategory, "CLOSE") == 0)
+        return CLOSE;
+
+    else if (strcmp(t.tokencategory, "WRITE") == 0)
+        return WRITE;
+
+    else if (strcmp(t.tokencategory, "READ") == 0)
+        return READ;
+        
+    else if (strcmp(t.tokencategory, "REWRITE") == 0)
+        return REWRITE;
 
     else if (strcmp(t.tokencategory, "ERROR") == 0)
         return ERROR;
@@ -599,7 +629,9 @@ static char* keywords[] = {
     "OCCURS", "INDEXED", "COMMA", "SET", "SEARCH", "AT", "WHEN", "END-SEARCH",
     "INSPECT", "TALLYING", "CHARACTERS", "ALL",
     "BEFORE", "AFTER", "INITIAL", "LEADING",
-    "REPLACING", "FIRST", "CONVERTING", "FOR",
+    "REPLACING", "FIRST", "CONVERTING", "FOR", "FD", 
+    "OPEN", "INPUT", "OUTPUT", "EXTEND", "IO",
+    "CLOSE", "WRITE", "READ", "REWRITE",
 
     NULL // fim da lista
 };
