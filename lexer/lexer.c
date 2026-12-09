@@ -243,23 +243,48 @@ int yylex(void) {
     else if (strcmp(t.tokencategory, "SIZE") == 0)
         return SIZE;
 
+    else if (strcmp(t.tokencategory, "FUNCTION") == 0)
+        return FUNCTION;
+
+    else if (strcmp(t.tokencategory, "OR") == 0)
+        return OR;
+
+    else if (strcmp(t.tokencategory, "MULTIPLY_OP") == 0)
+        return MULTIPLY_OP;
+
+    else if (strcmp(t.tokencategory, "DIVIDE_OP") == 0)
+        return DIVIDE_OP;
+
+    else if (strcmp(t.tokencategory, "POWER") == 0)
+        return POWER;
+
     else if (strcmp(t.tokencategory, "ERROR") == 0)
         return ERROR;
 
     else if (strcmp(t.tokencategory, "IDENTIFIER") == 0) {
 
-        /*
-        * Identifica nomes de paragrafos no formato fixo COBOL.
-        * Area A: colunas 8 a 11.
-        */
-
         bool isParagraphName = false;
 
+        /*
+        * Caso 1:
+        * Nome de paragrafo declarado na Area A,
+        * seguido de ponto.
+        */
         if (inProcedureDivision &&
             t.column >= 8 &&
             t.column <= 11 &&
             currentToken < tokens.length &&
             strcmp(tokens.items[currentToken].tokencategory, "DOT") == 0) {
+
+            isParagraphName = true;
+        }
+
+        /*
+        * Caso 2:
+        * Nome de paragrafo utilizado depois de PERFORM.
+        */
+        if (currentToken >= 2 &&
+            strcmp(tokens.items[currentToken - 2].tokencategory, "PERFORM") == 0) {
 
             isParagraphName = true;
         }
@@ -507,7 +532,7 @@ static char* keywords[] = {
     "DISPLAY", "ACCEPT", "MOVE", "TO", "PERFORM", "VARYING", "FROM", "BY",
     "UNTIL", "TIMES", "END-PERFORM", "IF", "THEN", "ELSE", "END-IF",
     "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "GIVING",
-    "STOP", "RUN", "GOBACK", "OF", "REMAINDER", "ON", "SIZE", "ERROR",
+    "STOP", "RUN", "GOBACK", "OF", "REMAINDER", "ON", "SIZE", "ERROR", "FUNCTION", "OR",
 
     NULL // fim da lista
 };
@@ -582,8 +607,21 @@ void  defineTokenCategory(char* lexeme, int line, int column){
             addToken("RPARENTHESIS", lexeme, line, column);
         } else if (isDot(lexeme)) {
             addToken("DOT", lexeme, line, column);
-        } else if (isMinus(lexeme)) {
+        } else if (strcmp(lexeme, "+") == 0) {
+            addToken("PLUS", lexeme, line, column);
+
+        } else if (strcmp(lexeme, "-") == 0) {
             addToken("MINUS", lexeme, line, column);
+
+        } else if (strcmp(lexeme, "**") == 0) {
+            addToken("POWER", lexeme, line, column);
+
+        } else if (strcmp(lexeme, "*") == 0) {
+            addToken("MULTIPLY_OP", lexeme, line, column);
+
+        } else if (strcmp(lexeme, "/") == 0) {
+            addToken("DIVIDE_OP", lexeme, line, column);
+
         } else if (isNumber(lexeme)) {
             if (isNumberWithSigned(lexeme)) {
                 if (lexeme[0] == '-') {
@@ -708,7 +746,10 @@ void readCharByChar(char * file) {
 
         if (isInPictureString) {
             int nextCharacter = fgetc(filePointer);
-            ungetc(nextCharacter, filePointer);
+
+            if (nextCharacter != EOF) {
+                ungetc(nextCharacter, filePointer);
+            }
 
             bool nextIsBlank = nextCharacter == ' ' || nextCharacter == '\n' || nextCharacter == EOF;
             bool endsPicture = thisCharacter == ' ' || ((thisCharacter == '.' || thisCharacter == ',') && nextIsBlank);
@@ -748,7 +789,15 @@ void readCharByChar(char * file) {
         if (isInQuotationMarks) {
             appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
 
-        } else if (thisCharacter != ' ' && thisCharacter != ',' && thisCharacter != '.' && thisCharacter != '*' && thisCharacter != '(' && thisCharacter != ')' && !isInQuotationMarks) {
+        } else if (thisCharacter != ' ' &&
+           thisCharacter != ',' &&
+           thisCharacter != '.' &&
+           thisCharacter != '*' &&
+           thisCharacter != '+' &&
+           thisCharacter != '/' &&
+           thisCharacter != '(' &&
+           thisCharacter != ')' &&
+           !isInQuotationMarks) {
             appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
 
         } else {
@@ -779,6 +828,31 @@ void readCharByChar(char * file) {
 
             if (thisCharacter == ')') {
                 defineTokenCategory(")", lineCounter, column);
+            }
+
+            // OPERADORES ARITMETICOS
+
+            if (thisCharacter == '*') {
+                int nextCharacter = fgetc(filePointer);
+
+                if (nextCharacter == '*') {
+                    defineTokenCategory("**", lineCounter, column);
+                    columnCounterPosition++;
+                } else {
+                    defineTokenCategory("*", lineCounter, column);
+
+                    if (nextCharacter != EOF) {
+                        ungetc(nextCharacter, filePointer);
+                    }
+                }
+            }
+
+            if (thisCharacter == '+') {
+                defineTokenCategory("+", lineCounter, column);
+            }
+
+            if (thisCharacter == '/') {
+                defineTokenCategory("/", lineCounter, column);
             }
         }
 

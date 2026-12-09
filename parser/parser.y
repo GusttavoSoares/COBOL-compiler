@@ -18,6 +18,10 @@ void yyerror(const char *s);
     char *sval;
 }
 
+%left PLUS MINUS
+%left MULTIPLY_OP DIVIDE_OP
+%right POWER
+
 %token IDENTIFICATION
 %token ENVIRONMENT
 %token DATA
@@ -42,7 +46,7 @@ void yyerror(const char *s);
 %token SELECT
 %token ASSIGN
 %token OF
-
+%token OR
 %token PIC
 %token PICTURE
 %token VALUE
@@ -89,6 +93,9 @@ void yyerror(const char *s);
 %token MINUS
 %token EQUAL
 %token LESS
+%token MULTIPLY_OP
+%token DIVIDE_OP
+%token POWER
 %token GREATERTHAN
 %token EQUALORLESS
 %token EQUALORGREATER
@@ -105,6 +112,8 @@ void yyerror(const char *s);
 %token ON
 %token SIZE
 %token ERROR
+%token FUNCTION
+
 
 %type <sval> value
 %type <sval> data_level
@@ -113,6 +122,7 @@ void yyerror(const char *s);
 %type <sval> identifier_list
 %type <sval> identifier_reference
 %type <sval> value_list
+%type <sval> expression
 
 %start prog
 
@@ -276,6 +286,68 @@ initial_value:
     ;
 
 
+expression:
+    value
+    {
+        $$ = $1;
+    }
+  | expression PLUS expression
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 4);
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+        sprintf($$, "%s + %s", $1, $3);
+        free($1);
+        free($3);
+    }
+  | expression MINUS expression
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 4);
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+        sprintf($$, "%s - %s", $1, $3);
+        free($1);
+        free($3);
+    }
+  | expression MULTIPLY_OP expression
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 4);
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+        sprintf($$, "%s * %s", $1, $3);
+        free($1);
+        free($3);
+    }
+  | expression DIVIDE_OP expression
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 4);
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+        sprintf($$, "%s / %s", $1, $3);
+        free($1);
+        free($3);
+    }
+  | expression POWER expression
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 5);
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+        sprintf($$, "%s ** %s", $1, $3);
+        free($1);
+        free($3);
+    }
+;
+
 /* Procedure Division */
 
 procedure_division:
@@ -301,16 +373,71 @@ paragraph:
 
 statement:
     display_statement
-    | move_statement
-    | accept_statement
-    | arithmetic_statement
-    | stop_statement
-    ;
+  | move_statement
+  | accept_statement
+  | arithmetic_statement
+  | compute_statement
+  | stop_statement
+  | perform_statement
+  | if_statement
+;
+
+compute_statement:
+    COMPUTE IDENTIFIER EQUAL expression optional_dot
+    {
+        printf("COMPUTE encontrado: %s\n", $2);
+        free($2);
+        free($4);
+    }
+;
+
+if_statement:
+    IF condition statement_list END_IF optional_dot
+    {
+        printf("IF encontrado.\n");
+    }
+  | IF condition statement_list ELSE statement_list END_IF optional_dot
+    {
+        printf("IF ELSE encontrado.\n");
+    }
+;
+
+
+statement_list:
+    %empty
+  | statement_list statement
+;
 
 display_statement:
     DISPLAY display_arguments optional_dot
     {
         printf("Comando DISPLAY encontrado.\n");
+    }
+;
+
+perform_statement:
+    PERFORM PARAGRAPH_NAME
+    {
+        printf("PERFORM encontrado: %s\n", $2);
+        free($2);
+    }
+
+  | PERFORM PARAGRAPH_NAME UNTIL condition optional_dot
+    {
+        printf("PERFORM UNTIL encontrado: %s\n", $2);
+        free($2);
+    }
+;
+
+condition:
+    value EQUAL value
+    {
+        free($1);
+        free($3);
+    }
+  | condition OR value
+    {
+        free($3);
     }
 ;
 
@@ -337,16 +464,17 @@ on_size_error:
         printf("Bloco ON SIZE ERROR encontrado.\n");
     }
 ;
+
 move_statement:
-    MOVE identifier_reference TO identifier_list DOT
+    MOVE identifier_reference TO identifier_list optional_dot
     {
-        printf("Comando MOVE encontrado.\n");
+        printf("MOVE encontrado.\n");
         free($2);
         free($4);
     }
-  | MOVE value TO identifier_list DOT
+  | MOVE value TO identifier_list optional_dot
     {
-        printf("Comando MOVE encontrado.\n");
+        printf("MOVE encontrado.\n");
         free($2);
         free($4);
     }
@@ -416,7 +544,21 @@ value:
     {
         $$ = strdup("SPACES");
     }
-    ;
+    | FUNCTION IDENTIFIER LPARENTHESIS IDENTIFIER RPARENTHESIS
+    {
+        $$ = malloc(strlen($2) + strlen($4) + 11);
+
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        sprintf($$, "FUNCTION %s(%s)", $2, $4);
+
+        free($2);
+        free($4);
+    }
+;
 
 value_list:
     value
