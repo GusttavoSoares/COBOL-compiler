@@ -400,13 +400,16 @@ bool isUserDefinedWord(char* lexeme) {
     char first = lexeme[0];
     char last = lexeme[length - 1];
 
-    if (first == '-' || last == '-')
+    if (first == '-' || last == '-' ||
+        first == '_' || last == '_')
         return false;
 
     for (int i = 0; lexeme[i] != '\0'; i++) {
-        if (isalpha(lexeme[i])) {
+        if (isalpha((unsigned char)lexeme[i])) {
             hasLetter = true;
-        } else if (!isdigit(lexeme[i]) && lexeme[i] != '-') {
+        } else if (!isdigit((unsigned char)lexeme[i]) &&
+                   lexeme[i] != '-' &&
+                   lexeme[i] != '_') {
             return false;
         }
     }
