@@ -1,22 +1,23 @@
 
+%define parse.trace
+
 %{
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../lexer/lexer.h"
 
+
 int yylex(void);
 void yyerror(const char *s);
 %}
 
-/* Valores semanticos */
 %union {
     int ival;
     float fval;
     char *sval;
 }
 
-/* Divisoes */
 %token IDENTIFICATION
 %token ENVIRONMENT
 %token DATA
@@ -24,10 +25,8 @@ void yyerror(const char *s);
 %token DIVISION
 %token SECTION
 
-/* Identification Division */
 %token PROGRAM_ID
 
-/* Environment Division */
 %token CONFIGURATION
 %token INPUT_OUTPUT
 %token FILE_TOKEN
@@ -42,14 +41,13 @@ void yyerror(const char *s);
 %token IO_CONTROL
 %token SELECT
 %token ASSIGN
+%token OF
 
-/* Data Division */
 %token PIC
 %token PICTURE
 %token VALUE
 %token VALUES
 
-/* Procedure Division */
 %token DISPLAY
 %token ACCEPT
 %token MOVE
@@ -66,7 +64,6 @@ void yyerror(const char *s);
 %token ELSE
 %token END_IF
 
-/* Operacoes */
 %token ADD
 %token SUBTRACT
 %token MULTIPLY
@@ -75,13 +72,11 @@ void yyerror(const char *s);
 %token GIVING
 %token INTO
 
-/* Finalizacao */
 %token STOP
 %token RUN
 %token GOBACK
 %token END
 
-/* Valores especiais */
 %token PROGRAM
 %token ZERO
 %token ZEROS
@@ -89,7 +84,6 @@ void yyerror(const char *s);
 %token SPACE
 %token SPACES
 
-/* Operadores e pontuacao */
 %token DOT
 %token PLUS
 %token MINUS
@@ -101,12 +95,24 @@ void yyerror(const char *s);
 %token LPARENTHESIS
 %token RPARENTHESIS
 
-/* Tokens com valores semanticos */
 %token <sval> IDENTIFIER
 %token <sval> NUMERIC
 %token <sval> ALPHANUMERIC
 
+%token <sval> PIC_STRING
+%token <sval> PARAGRAPH_NAME
+%token REMAINDER
+%token ON
+%token SIZE
+%token ERROR
+
 %type <sval> value
+%type <sval> data_level
+%type <sval> picture
+%type <sval> initial_value
+%type <sval> identifier_list
+%type <sval> identifier_reference
+%type <sval> value_list
 
 %start prog
 
@@ -115,13 +121,18 @@ void yyerror(const char *s);
 
 %%
 
-/* Estrutura principal */
-
 prog:
-    divisions
+    divisions end_program
     ;
 
-/* Divisoes do programa */
+end_program:
+    END PROGRAM IDENTIFIER DOT
+    {
+        printf("Fim do programa: %s\n", $3);
+        free($3);
+    }
+  | %empty
+;
 
 divisions:
     identification_division
@@ -185,7 +196,7 @@ data_sections:
 file_section:
     FILE_TOKEN SECTION DOT
     ;
-    
+
 working_storage_section:
     WORKING_STORAGE SECTION DOT
     data_declarations
@@ -201,37 +212,92 @@ linkage_section:
     data_declarations
     ;
 
+
 data_declarations:
     %empty
     | data_declarations data_declaration
     ;
 
 data_declaration:
-    IDENTIFIER PIC IDENTIFIER DOT
+    data_level IDENTIFIER DOT
     {
-        printf("Declaracao de variavel: %s\n", $1);
+        printf("Grupo de dados: nivel %s, nome %s\n", $1, $2);
         free($1);
-        free($3);
+        free($2);
     }
-    | IDENTIFIER PICTURE IDENTIFIER DOT
+    | data_level IDENTIFIER picture initial_value DOT
     {
-        printf("Declaracao de variavel: %s\n", $1);
+        printf("Variavel: nivel %s, nome %s\n", $1, $2);
+        printf("Picture: %s\n", $3);
+
         free($1);
+        free($2);
+        free($3);
+        free($4);
+    }
+    | data_level IDENTIFIER picture DOT
+    {
+        printf("Variavel: nivel %s, nome %s\n", $1, $2);
+        printf("Picture: %s\n", $3);
+
+        free($1);
+        free($2);
         free($3);
     }
     ;
+
+data_level:
+    NUMERIC
+    {
+        $$ = $1;
+    }
+    ;
+
+picture:
+    PIC PIC_STRING
+    {
+        $$ = $2;
+    }
+    | PICTURE PIC_STRING
+    {
+        $$ = $2;
+    }
+    ;
+
+initial_value:
+    VALUE value
+    {
+        $$ = $2;
+    }
+    | VALUES value
+    {
+        $$ = $2;
+    }
+    ;
+
 
 /* Procedure Division */
 
 procedure_division:
     PROCEDURE DIVISION DOT
-    statements
+    procedure_body
     ;
 
-statements:
+procedure_body:
     %empty
-    | statements statement
+    | procedure_body paragraph
+    | procedure_body statement
     ;
+
+paragraph:
+    PARAGRAPH_NAME DOT
+    {
+        printf("Paragrafo: %s\n", $1);
+        free($1);
+    }
+;
+
+
 
 statement:
     display_statement
@@ -242,24 +308,70 @@ statement:
     ;
 
 display_statement:
-    DISPLAY ALPHANUMERIC DOT
+    DISPLAY display_arguments optional_dot
     {
         printf("Comando DISPLAY encontrado.\n");
-        free($2);
     }
-    | DISPLAY IDENTIFIER DOT
+;
+
+optional_dot:
+    DOT
+  | %empty
+;
+
+display_arguments:
+    display_argument
+    | display_arguments display_argument
+    ;
+
+display_argument:
+    value
     {
-        printf("DISPLAY da variavel: %s\n", $2);
-        free($2);
+        free($1);
     }
     ;
 
+on_size_error:
+    ON SIZE ERROR DISPLAY display_arguments
+    {
+        printf("Bloco ON SIZE ERROR encontrado.\n");
+    }
+;
 move_statement:
-    MOVE value TO IDENTIFIER DOT
+    MOVE identifier_reference TO identifier_list DOT
     {
         printf("Comando MOVE encontrado.\n");
         free($2);
         free($4);
+    }
+  | MOVE value TO identifier_list DOT
+    {
+        printf("Comando MOVE encontrado.\n");
+        free($2);
+        free($4);
+    }
+;
+
+identifier_list:
+    IDENTIFIER
+    {
+        $$ = strdup($1);
+        free($1);
+    }
+  | identifier_list IDENTIFIER
+    {
+        char *temp = realloc($1, strlen($1) + strlen($2) + 2);
+
+        if (temp == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        strcat(temp, " ");
+        strcat(temp, $2);
+
+        $$ = temp;
+        free($2);
     }
     ;
 
@@ -284,34 +396,156 @@ value:
     {
         $$ = $1;
     }
+    | ZERO
+    {
+        $$ = strdup("ZERO");
+    }
+    | ZEROS
+    {
+        $$ = strdup("ZEROS");
+    }
+    | ZEROES
+    {
+        $$ = strdup("ZEROES");
+    }
+    | SPACE
+    {
+        $$ = strdup("SPACE");
+    }
+    | SPACES
+    {
+        $$ = strdup("SPACES");
+    }
     ;
 
+value_list:
+    value
+    {
+        $$ = strdup($1);
+        free($1);
+    }
+  | value_list value
+    {
+        char *temp = realloc($1, strlen($1) + strlen($2) + 2);
+
+        if (temp == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        strcat(temp, " ");
+        strcat(temp, $2);
+
+        $$ = temp;
+        free($2);
+    }
+;
+
 arithmetic_statement:
-    ADD NUMERIC TO IDENTIFIER DOT
+
+    /* ADD: valores TO identificadores */
+    ADD value_list TO identifier_list optional_dot
     {
         printf("Comando ADD encontrado.\n");
         free($2);
         free($4);
     }
-    | SUBTRACT NUMERIC FROM IDENTIFIER DOT
+
+    /* ADD: valores TO identificadores GIVING */
+  | ADD value_list TO identifier_list GIVING identifier_list optional_dot
+    {
+        printf("Comando ADD com GIVING encontrado.\n");
+        free($2);
+        free($4);
+        free($6);
+    }
+
+    /* ADD: valores GIVING identificadores */
+  | ADD value_list GIVING identifier_list optional_dot
+    {
+        printf("Comando ADD com GIVING encontrado.\n");
+        free($2);
+        free($4);
+    }
+
+    /* ADD: ON SIZE ERROR */
+  | ADD value_list TO identifier_list on_size_error optional_dot
+    {
+        printf("Comando ADD com ON SIZE ERROR encontrado.\n");
+        free($2);
+        free($4);
+    }
+
+    /* SUBTRACT: FROM */
+  | SUBTRACT value_list FROM identifier_list optional_dot
     {
         printf("Comando SUBTRACT encontrado.\n");
         free($2);
         free($4);
     }
-    | MULTIPLY NUMERIC BY IDENTIFIER DOT
+
+    /* SUBTRACT: FROM GIVING */
+  | SUBTRACT value_list FROM identifier_list GIVING identifier_list optional_dot
+    {
+        printf("Comando SUBTRACT com GIVING encontrado.\n");
+        free($2);
+        free($4);
+        free($6);
+    }
+
+    /* MULTIPLY: BY */
+  | MULTIPLY value BY identifier_list optional_dot
     {
         printf("Comando MULTIPLY encontrado.\n");
         free($2);
         free($4);
     }
-    | DIVIDE NUMERIC INTO IDENTIFIER DOT
+
+    /* MULTIPLY: BY GIVING */
+  | MULTIPLY value BY identifier_list GIVING identifier_list optional_dot
     {
-        printf("Comando DIVIDE encontrado.\n");
+        printf("Comando MULTIPLY com GIVING encontrado.\n");
         free($2);
         free($4);
+        free($6);
     }
-    ;
+
+    /* DIVIDE: BY GIVING REMAINDER */
+  | DIVIDE value BY value GIVING identifier_list REMAINDER identifier_list optional_dot
+    {
+        printf("Comando DIVIDE com GIVING e REMAINDER encontrado.\n");
+        free($2);
+        free($4);
+        free($6);
+        free($8);
+    }
+
+    /* DIVIDE: INTO GIVING */
+  | DIVIDE value INTO identifier_reference GIVING identifier_list optional_dot
+    {
+        printf("Comando DIVIDE com GIVING encontrado.\n");
+        free($2);
+        free($4);
+        free($6);
+    }
+;
+
+identifier_reference:
+    IDENTIFIER OF IDENTIFIER
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 5);
+
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        sprintf($$, "%s OF %s", $1, $3);
+
+        free($1);
+        free($3);
+    }
+;
 
 stop_statement:
     STOP RUN DOT
@@ -338,6 +572,8 @@ int main(int argc, char *argv[]) {
     }
 
     readCharByChar(argv[1]);
+
+    yydebug = 1;
 
     int result = yyparse();
 

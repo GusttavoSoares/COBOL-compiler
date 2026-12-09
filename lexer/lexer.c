@@ -18,6 +18,11 @@ int yylex(void) {
 
     struct Token t = tokens.items[currentToken++];
 
+    fprintf(stderr, "LEXER: categoria=%s, lexema=%s\n",
+        t.tokencategory, t.lexeme);
+
+    static bool inProcedureDivision = false;
+
     if (strcmp(t.tokencategory, "IDENTIFICATION") == 0)
         return IDENTIFICATION;
 
@@ -27,8 +32,15 @@ int yylex(void) {
     else if (strcmp(t.tokencategory, "DATA") == 0)
         return DATA;
 
-    else if (strcmp(t.tokencategory, "PROCEDURE") == 0)
+    else if (strcmp(t.tokencategory, "PROCEDURE") == 0) {
+
+        if (currentToken < tokens.length &&
+            strcmp(tokens.items[currentToken].tokencategory, "DIVISION") == 0) {
+            inProcedureDivision = true;
+        }
+
         return PROCEDURE;
+    }
 
     else if (strcmp(t.tokencategory, "DIVISION") == 0)
         return DIVISION;
@@ -222,13 +234,46 @@ int yylex(void) {
     else if (strcmp(t.tokencategory, "INTO") == 0)
         return INTO;
 
-    // Tokens com valor semântico
+    else if (strcmp(t.tokencategory, "REMAINDER") == 0)
+        return REMAINDER;
+
+    else if (strcmp(t.tokencategory, "ON") == 0)
+        return ON;
+
+    else if (strcmp(t.tokencategory, "SIZE") == 0)
+        return SIZE;
+
+    else if (strcmp(t.tokencategory, "ERROR") == 0)
+        return ERROR;
+
     else if (strcmp(t.tokencategory, "IDENTIFIER") == 0) {
+
+        /*
+        * Identifica nomes de paragrafos no formato fixo COBOL.
+        * Area A: colunas 8 a 11.
+        */
+
+        bool isParagraphName = false;
+
+        if (inProcedureDivision &&
+            t.column >= 8 &&
+            t.column <= 11 &&
+            currentToken < tokens.length &&
+            strcmp(tokens.items[currentToken].tokencategory, "DOT") == 0) {
+
+            isParagraphName = true;
+        }
+
         yylval.sval = strdup(t.lexeme);
 
         if (yylval.sval == NULL) {
             fprintf(stderr, "Erro: memoria insuficiente.\n");
             exit(EXIT_FAILURE);
+        }
+
+        if (isParagraphName) {
+            fprintf(stderr, "LEXER: nome de paragrafo=%s\n", t.lexeme);
+            return PARAGRAPH_NAME;
         }
 
         return IDENTIFIER;
@@ -256,12 +301,27 @@ int yylex(void) {
         return ALPHANUMERIC;
     }
 
+    else if (strcmp(t.tokencategory, "OF") == 0) {
+        return OF;
+    }
+
     else if (strcmp(t.tokencategory, "TOK_ERROR") == 0) {
         fprintf(stderr,
                 "Erro lexico na linha %d, coluna %d: %s\n",
                 t.line, t.column, t.lexeme);
 
         return YYUNDEF;
+    }
+
+    else if (strcmp(t.tokencategory, "PIC_STRING") == 0) {
+    yylval.sval = strdup(t.lexeme);
+
+    if (yylval.sval == NULL) {
+        fprintf(stderr, "Erro: memoria insuficiente.\n");
+        exit(EXIT_FAILURE);
+    }
+
+    return PIC_STRING;
     }
 
     fprintf(stderr,
@@ -447,7 +507,7 @@ static char* keywords[] = {
     "DISPLAY", "ACCEPT", "MOVE", "TO", "PERFORM", "VARYING", "FROM", "BY",
     "UNTIL", "TIMES", "END-PERFORM", "IF", "THEN", "ELSE", "END-IF",
     "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "GIVING",
-    "STOP", "RUN", "GOBACK",
+    "STOP", "RUN", "GOBACK", "OF", "REMAINDER", "ON", "SIZE", "ERROR",
 
     NULL // fim da lista
 };
