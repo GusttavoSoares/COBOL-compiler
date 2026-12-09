@@ -5,900 +5,525 @@
 #include <ctype.h>
 #include <stdbool.h>
 #include "lexer.h"
-#include "parser/parser.tab.h"
+#include "../parser/parser.tab.h"
 
+#define KW(word, id) { word, word, id }
+
+typedef struct {
+    const char *lexeme;
+    const char *category;
+    int token_id;
+} TokenEntry;
+
+static const TokenEntry keyword_table[] = {
+    KW("IDENTIFICATION", IDENTIFICATION), KW("ENVIRONMENT", ENVIRONMENT),
+    KW("DATA", DATA), KW("PROCEDURE", PROCEDURE),
+    KW("DIVISION", DIVISION), KW("SECTION", SECTION),
+    KW("PROGRAM-ID", PROGRAM_ID), KW("CONFIGURATION", CONFIGURATION),
+    KW("INPUT-OUTPUT", INPUT_OUTPUT), { "FILE", "FILE", FILE_TOKEN },
+    KW("WORKING-STORAGE", WORKING_STORAGE), KW("LOCAL-STORAGE", LOCAL_STORAGE),
+    KW("LINKAGE", LINKAGE), KW("SCREEN", SCREEN),
+    KW("SOURCE-COMPUTER", SOURCE_COMPUTER), KW("OBJECT-COMPUTER", OBJECT_COMPUTER),
+    KW("SPECIAL-NAMES", SPECIAL_NAMES), KW("DECIMAL-POINT", DECIMAL_POINT),
+    KW("FILE-CONTROL", FILE_CONTROL), { "I-O-CONTROL", "I-O-CONTROL", IO_CONTROL },
+    KW("LINE", LINE), KW("SEQUENTIAL", SEQUENTIAL),
+    KW("SELECT", SELECT), KW("ASSIGN", ASSIGN),
+    KW("END", END), KW("END-READ", END_READ), KW("PROGRAM", PROGRAM),
+    KW("PIC", PIC), KW("PICTURE", PICTURE), KW("COMP", COMP),
+    KW("VALUE", VALUE), KW("VALUES", VALUES),
+    KW("ZERO", ZERO), KW("ZEROS", ZEROS), KW("ZEROES", ZEROES),
+    KW("SPACE", SPACE), KW("SPACES", SPACES),
+    KW("DISPLAY", DISPLAY), KW("ACCEPT", ACCEPT), KW("MOVE", MOVE), KW("TO", TO),
+    KW("PERFORM", PERFORM), KW("VARYING", VARYING), KW("FROM", FROM), KW("BY", BY),
+    KW("UNTIL", UNTIL), KW("TIMES", TIMES), { "END-PERFORM", "END-PERFORM", END_PERFORM },
+    KW("IF", IF), KW("THEN", THEN), KW("ELSE", ELSE), { "END-IF", "END-IF", END_IF },
+    KW("ADD", ADD), KW("SUBTRACT", SUBTRACT), KW("MULTIPLY", MULTIPLY),
+    KW("DIVIDE", DIVIDE), KW("COMPUTE", COMPUTE), KW("GIVING", GIVING),
+    KW("STOP", STOP), KW("RUN", RUN), KW("GOBACK", GOBACK),
+    { "EXIT", "EXIT", EXIT_TOKEN }, KW("CONTINUE", CONTINUE), KW("GO", GO),
+    KW("INITIALIZE", INITIALIZE), KW("CALL", CALL), KW("USING", USING),
+    KW("COPY", COPY), KW("LENGTH", LENGTH), KW("OF", OF),
+    KW("REMAINDER", REMAINDER), KW("ON", ON), KW("SIZE", SIZE), KW("ERROR", ERROR),
+    KW("FUNCTION", FUNCTION), KW("OR", OR), KW("AND", AND),
+    KW("OCCURS", OCCURS), KW("INDEXED", INDEXED), KW("COMMA", COMMA),
+    KW("SET", SET), KW("SEARCH", SEARCH), KW("AT", AT), KW("WHEN", WHEN),
+    { "END-SEARCH", "END-SEARCH", END_SEARCH },
+    KW("INSPECT", INSPECT), KW("TALLYING", TALLYING), KW("CHARACTERS", CHARACTERS),
+    KW("ALL", ALL), KW("BEFORE", BEFORE), KW("AFTER", AFTER),
+    KW("INITIAL", INITIAL), KW("LEADING", LEADING), KW("REPLACING", REPLACING),
+    KW("FIRST", FIRST), KW("CONVERTING", CONVERTING), KW("FOR", FOR),
+    KW("FD", FD), KW("OPEN", OPEN), KW("INPUT", INPUT), KW("OUTPUT", OUTPUT),
+    KW("EXTEND", EXTEND), KW("IO", IO), { "I-O", "IO", IO },
+    KW("CLOSE", CLOSE), KW("WRITE", WRITE), KW("READ", READ), KW("REWRITE", REWRITE),
+    KW("ORGANIZATION", ORGANIZATION), KW("ACCESS", ACCESS), KW("MODE", MODE),
+    KW("DYNAMIC", DYNAMIC), KW("RECORD", RECORD), KW("KEY", KEY),
+    KW("ALTERNATE", ALTERNATE), KW("STATUS", STATUS), KW("IS", IS),
+    KW("BLOCK", BLOCK), KW("CONTAINS", CONTAINS), KW("RECORDS", RECORDS),
+    KW("INTO", INTO), KW("START", START), KW("INVALID", INVALID), KW("NOT", NOT),
+    KW("WITH", WITH), KW("NO", NO), KW("ADVANCING", ADVANCING),
+    KW("EVALUATE", EVALUATE), KW("OTHER", OTHER),
+    { "END-EVALUATE", "END-EVALUATE", END_EVALUATE },
+    KW("EQUAL", EQUAL), KW("LESS", LESS), KW("GREATER", GREATER), KW("THAN", THAN),
+    { "ALPHANUMERIC", "ALPHANUMERIC_KW", ALPHANUMERIC_KW },
+    { "NUMERIC", "NUMERIC_KW", NUMERIC_KW },
+    { NULL, NULL, 0 }
+};
+
+static const TokenEntry operator_table[] = {
+    { "=",  "EQUAL",          EQUAL },
+    { "<",  "LESS",           LESS },
+    { "<=", "EQUALORLESS",    EQUALORLESS },
+    { ">=", "EQUALORGREATER", EQUALORGREATER },
+    { ">",  "GREATERTHAN",    GREATERTHAN },
+    { "(",  "LPARENTHESIS",   LPARENTHESIS },
+    { ")",  "RPARENTHESIS",   RPARENTHESIS },
+    { ".",  "DOT",            DOT },
+    { ":",  "COLON",          COLON },
+    { ",",  "COMMA",          COMMA },
+    { "+",  "PLUS",           PLUS },
+    { "-",  "MINUS",          MINUS },
+    { "**", "POWER",          POWER },
+    { "*",  "MULTIPLY_OP",    MULTIPLY_OP },
+    { "/",  "DIVIDE_OP",      DIVIDE_OP },
+    { NULL, NULL, 0 }
+};
+
+static const char *comment_entries[] = {
+    "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS",
+    NULL
+};
+
+struct TokenList tokens = { NULL, 0, 0 };
 size_t currentToken = 0;
 
-int yylex(void) {
+static void exit_nomem(void) {
+    fprintf(stderr, "Error: out of memory.\n");
+    exit(EXIT_FAILURE);
+}
 
-    if (currentToken >= tokens.length) {
-        return 0;
+static char *safe_strdup(const char *str) {
+    char *copy = strdup(str);
+    if (!copy) exit_nomem();
+    return copy;
+}
+
+static const TokenEntry *find_keyword(const char *lexeme) {
+    for (int i = 0; keyword_table[i].lexeme != NULL; i++) {
+        if (strcasecmp(lexeme, keyword_table[i].lexeme) == 0)
+            return &keyword_table[i];
     }
+    return NULL;
+}
 
-    struct Token t = tokens.items[currentToken++];
-
-    fprintf(stderr, "LEXER: categoria=%s, lexema=%s\n",
-        t.tokencategory, t.lexeme);
-
-    static bool inProcedureDivision = false;
-
-    if (strcmp(t.tokencategory, "IDENTIFICATION") == 0)
-        return IDENTIFICATION;
-    else if (strcmp(t.tokencategory, "ENVIRONMENT") == 0)
-        return ENVIRONMENT;
-    else if (strcmp(t.tokencategory, "DATA") == 0)
-        return DATA;
-    else if (strcmp(t.tokencategory, "PROCEDURE") == 0) {
-        if (currentToken < tokens.length &&
-            strcmp(tokens.items[currentToken].tokencategory, "DIVISION") == 0) {
-            inProcedureDivision = true;
-        }
-        return PROCEDURE;
+static const TokenEntry *find_operator(const char *lexeme) {
+    for (int i = 0; operator_table[i].lexeme != NULL; i++) {
+        if (strcmp(lexeme, operator_table[i].lexeme) == 0)
+            return &operator_table[i];
     }
-    else if (strcmp(t.tokencategory, "DIVISION") == 0)
-        return DIVISION;
-    else if (strcmp(t.tokencategory, "SECTION") == 0)
-        return SECTION;
-    else if (strcmp(t.tokencategory, "PROGRAM-ID") == 0)
-        return PROGRAM_ID;
-    else if (strcmp(t.tokencategory, "CONFIGURATION") == 0)
-        return CONFIGURATION;
-    else if (strcmp(t.tokencategory, "INPUT-OUTPUT") == 0)
-        return INPUT_OUTPUT;
-    else if (strcmp(t.tokencategory, "FILE") == 0)
-        return FILE_TOKEN;
-    else if (strcmp(t.tokencategory, "WORKING-STORAGE") == 0)
-        return WORKING_STORAGE;
-    else if (strcmp(t.tokencategory, "LOCAL-STORAGE") == 0)
-        return LOCAL_STORAGE;
-    else if (strcmp(t.tokencategory, "LINKAGE") == 0)
-        return LINKAGE;
-    else if (strcmp(t.tokencategory, "SCREEN") == 0)
-        return SCREEN;
-    else if (strcmp(t.tokencategory, "SOURCE-COMPUTER") == 0)
-        return SOURCE_COMPUTER;
-    else if (strcmp(t.tokencategory, "OBJECT-COMPUTER") == 0)
-        return OBJECT_COMPUTER;
-    else if (strcmp(t.tokencategory, "SPECIAL-NAMES") == 0)
-        return SPECIAL_NAMES;
-    else if (strcmp(t.tokencategory, "DECIMAL-POINT") == 0)
-        return DECIMAL_POINT;
-    else if (strcmp(t.tokencategory, "FILE-CONTROL") == 0)
-        return FILE_CONTROL;
-    else if (strcmp(t.tokencategory, "I-O-CONTROL") == 0)
-        return IO_CONTROL;
-    else if (strcmp(t.tokencategory, "SELECT") == 0)
-        return SELECT;
-    else if (strcmp(t.tokencategory, "ASSIGN") == 0)
-        return ASSIGN;
-    else if (strcmp(t.tokencategory, "LINE") == 0)
-        return LINE;
-    else if (strcmp(t.tokencategory, "SEQUENTIAL") == 0)
-        return SEQUENTIAL;
-    else if (strcmp(t.tokencategory, "PIC") == 0)
-        return PIC;
-    else if (strcmp(t.tokencategory, "PICTURE") == 0)
-        return PICTURE;
-    else if (strcmp(t.tokencategory, "COMP") == 0)
-        return COMP;
-    else if (strcmp(t.tokencategory, "VALUE") == 0)
-        return VALUE;
-    else if (strcmp(t.tokencategory, "VALUES") == 0)
-        return VALUES;
-    else if (strcmp(t.tokencategory, "DISPLAY") == 0)
-        return DISPLAY;
-    else if (strcmp(t.tokencategory, "ACCEPT") == 0)
-        return ACCEPT;
-    else if (strcmp(t.tokencategory, "MOVE") == 0)
-        return MOVE;
-    else if (strcmp(t.tokencategory, "TO") == 0)
-        return TO;
-    else if (strcmp(t.tokencategory, "PERFORM") == 0)
-        return PERFORM;
-    else if (strcmp(t.tokencategory, "VARYING") == 0)
-        return VARYING;
-    else if (strcmp(t.tokencategory, "FROM") == 0)
-        return FROM;
-    else if (strcmp(t.tokencategory, "BY") == 0)
-        return BY;
-    else if (strcmp(t.tokencategory, "UNTIL") == 0)
-        return UNTIL;
-    else if (strcmp(t.tokencategory, "TIMES") == 0)
-        return TIMES;
-    else if (strcmp(t.tokencategory, "END-PERFORM") == 0)
-        return END_PERFORM;
-    else if (strcmp(t.tokencategory, "IF") == 0)
-        return IF;
-    else if (strcmp(t.tokencategory, "THEN") == 0)
-        return THEN;
-    else if (strcmp(t.tokencategory, "ELSE") == 0)
-        return ELSE;
-    else if (strcmp(t.tokencategory, "END-IF") == 0)
-        return END_IF;
-    else if (strcmp(t.tokencategory, "ADD") == 0)
-        return ADD;
-    else if (strcmp(t.tokencategory, "SUBTRACT") == 0)
-        return SUBTRACT;
-    else if (strcmp(t.tokencategory, "MULTIPLY") == 0)
-        return MULTIPLY;
-    else if (strcmp(t.tokencategory, "DIVIDE") == 0)
-        return DIVIDE;
-    else if (strcmp(t.tokencategory, "COMPUTE") == 0)
-        return COMPUTE;
-    else if (strcmp(t.tokencategory, "GIVING") == 0)
-        return GIVING;
-    else if (strcmp(t.tokencategory, "STOP") == 0)
-        return STOP;
-    else if (strcmp(t.tokencategory, "RUN") == 0)
-        return RUN;
-    else if (strcmp(t.tokencategory, "GOBACK") == 0)
-        return GOBACK;
-    else if (strcmp(t.tokencategory, "EXIT") == 0)
-        return EXIT_TOKEN;
-    else if (strcmp(t.tokencategory, "CONTINUE") == 0)
-        return CONTINUE;
-    else if (strcmp(t.tokencategory, "GO") == 0)
-        return GO;
-    else if (strcmp(t.tokencategory, "INITIALIZE") == 0)
-        return INITIALIZE;
-    else if (strcmp(t.tokencategory, "ALPHANUMERIC_KW") == 0)
-        return ALPHANUMERIC_KW;
-    else if (strcmp(t.tokencategory, "NUMERIC_KW") == 0)
-        return NUMERIC_KW;
-    else if (strcmp(t.tokencategory, "CALL") == 0)
-        return CALL;
-    else if (strcmp(t.tokencategory, "USING") == 0)
-        return USING;
-    else if (strcmp(t.tokencategory, "COPY") == 0)
-        return COPY;
-    else if (strcmp(t.tokencategory, "LENGTH") == 0)
-        return LENGTH;
-    else if (strcmp(t.tokencategory, "END") == 0)
-        return END;
-    else if (strcmp(t.tokencategory, "END-READ") == 0)
-        return END_READ;
-    else if (strcmp(t.tokencategory, "PROGRAM") == 0)
-        return PROGRAM;
-    else if (strcmp(t.tokencategory, "ZERO") == 0)
-        return ZERO;
-    else if (strcmp(t.tokencategory, "ZEROS") == 0)
-        return ZEROS;
-    else if (strcmp(t.tokencategory, "ZEROES") == 0)
-        return ZEROES;
-    else if (strcmp(t.tokencategory, "SPACE") == 0)
-        return SPACE;
-    else if (strcmp(t.tokencategory, "SPACES") == 0)
-        return SPACES;
-    else if (strcmp(t.tokencategory, "DOT") == 0)
-        return DOT;
-    else if (strcmp(t.tokencategory, "COLON") == 0)
-        return COLON;
-    else if (strcmp(t.tokencategory, "PLUS") == 0)
-        return PLUS;
-    else if (strcmp(t.tokencategory, "MINUS") == 0)
-        return MINUS;
-    else if (strcmp(t.tokencategory, "EQUAL") == 0)
-        return EQUAL;
-    else if (strcmp(t.tokencategory, "LESS") == 0)
-        return LESS;
-    else if (strcmp(t.tokencategory, "GREATER") == 0)
-        return GREATER;
-    else if (strcmp(t.tokencategory, "THAN") == 0)
-        return THAN;
-    else if (strcmp(t.tokencategory, "GREATERTHAN") == 0)
-        return GREATERTHAN;
-    else if (strcmp(t.tokencategory, "EQUALORLESS") == 0)
-        return EQUALORLESS;
-    else if (strcmp(t.tokencategory, "EQUALORGREATER") == 0)
-        return EQUALORGREATER;
-    else if (strcmp(t.tokencategory, "LPARENTHESIS") == 0)
-        return LPARENTHESIS;
-    else if (strcmp(t.tokencategory, "RPARENTHESIS") == 0)
-        return RPARENTHESIS;
-    else if (strcmp(t.tokencategory, "INTO") == 0)
-        return INTO;
-    else if (strcmp(t.tokencategory, "REMAINDER") == 0)
-        return REMAINDER;
-    else if (strcmp(t.tokencategory, "ON") == 0)
-        return ON;
-    else if (strcmp(t.tokencategory, "SIZE") == 0)
-        return SIZE;
-    else if (strcmp(t.tokencategory, "FUNCTION") == 0)
-        return FUNCTION;
-    else if (strcmp(t.tokencategory, "OR") == 0)
-        return OR;
-    else if (strcmp(t.tokencategory, "AND") == 0)
-        return AND;
-    else if (strcmp(t.tokencategory, "MULTIPLY_OP") == 0)
-        return MULTIPLY_OP;
-    else if (strcmp(t.tokencategory, "DIVIDE_OP") == 0)
-        return DIVIDE_OP;
-    else if (strcmp(t.tokencategory, "POWER") == 0)
-        return POWER;
-    else if (strcasecmp(t.lexeme, "OCCURS") == 0)
-        return OCCURS;
-    else if (strcasecmp(t.lexeme, "INDEXED") == 0)
-        return INDEXED;
-    else if (strcmp(t.tokencategory, "COMMA") == 0)
-        return COMMA;
-    else if (strcasecmp(t.lexeme, "SET") == 0)
-        return SET;
-    else if (strcmp(t.tokencategory, "SEARCH") == 0)
-        return SEARCH;
-    else if (strcmp(t.tokencategory, "AT") == 0)
-        return AT;
-    else if (strcmp(t.tokencategory, "WHEN") == 0)
-        return WHEN;
-    else if (strcmp(t.tokencategory, "END-SEARCH") == 0)
-        return END_SEARCH;
-    else if (strcmp(t.tokencategory, "INSPECT") == 0)
-        return INSPECT;
-    else if (strcmp(t.tokencategory, "TALLYING") == 0)
-        return TALLYING;
-    else if (strcmp(t.tokencategory, "CHARACTERS") == 0)
-        return CHARACTERS;
-    else if (strcmp(t.tokencategory, "ALL") == 0)
-        return ALL;
-    else if (strcmp(t.tokencategory, "BEFORE") == 0)
-        return BEFORE;
-    else if (strcmp(t.tokencategory, "AFTER") == 0)
-        return AFTER;
-    else if (strcmp(t.tokencategory, "INITIAL") == 0)
-        return INITIAL;
-    else if (strcmp(t.tokencategory, "LEADING") == 0)
-        return LEADING;
-    else if (strcmp(t.tokencategory, "REPLACING") == 0)
-        return REPLACING;
-    else if (strcmp(t.tokencategory, "FIRST") == 0)
-        return FIRST;
-    else if (strcmp(t.tokencategory, "CONVERTING") == 0)
-        return CONVERTING;
-    else if (strcmp(t.tokencategory, "FOR") == 0)
-        return FOR;
-    else if (strcmp(t.tokencategory, "FD") == 0)
-        return FD;
-    else if (strcmp(t.tokencategory, "OPEN") == 0)
-        return OPEN;
-    else if (strcmp(t.tokencategory, "INPUT") == 0)
-        return INPUT;
-    else if (strcmp(t.tokencategory, "OUTPUT") == 0)
-        return OUTPUT;
-    else if (strcmp(t.tokencategory, "EXTEND") == 0)
-        return EXTEND;
-    else if (strcmp(t.tokencategory, "IO") == 0 ||
-             strcmp(t.tokencategory, "I-O") == 0)
-        return IO;
-    else if (strcmp(t.tokencategory, "START") == 0)
-        return START;
-    else if (strcmp(t.tokencategory, "INVALID") == 0)
-        return INVALID;
-    else if (strcmp(t.tokencategory, "NOT") == 0)
-        return NOT;
-    else if (strcmp(t.tokencategory, "WITH") == 0)
-        return WITH;
-    else if (strcmp(t.tokencategory, "NO") == 0)
-        return NO;
-    else if (strcmp(t.tokencategory, "ADVANCING") == 0)
-        return ADVANCING;
-    else if (strcmp(t.tokencategory, "EVALUATE") == 0)
-        return EVALUATE;
-    else if (strcmp(t.tokencategory, "OTHER") == 0)
-        return OTHER;
-    else if (strcmp(t.tokencategory, "END-EVALUATE") == 0)
-        return END_EVALUATE;
-    else if (strcmp(t.tokencategory, "CLOSE") == 0)
-        return CLOSE;
-    else if (strcmp(t.tokencategory, "WRITE") == 0)
-        return WRITE;
-    else if (strcmp(t.tokencategory, "READ") == 0)
-        return READ;
-    else if (strcmp(t.tokencategory, "REWRITE") == 0)
-        return REWRITE;
-    else if (strcmp(t.tokencategory, "ORGANIZATION") == 0)
-        return ORGANIZATION;
-    else if (strcmp(t.tokencategory, "ACCESS") == 0)
-        return ACCESS;
-    else if (strcmp(t.tokencategory, "MODE") == 0)
-        return MODE;
-    else if (strcmp(t.tokencategory, "DYNAMIC") == 0)
-        return DYNAMIC;
-    else if (strcmp(t.tokencategory, "RECORD") == 0)
-        return RECORD;
-    else if (strcmp(t.tokencategory, "KEY") == 0)
-        return KEY;
-    else if (strcmp(t.tokencategory, "ALTERNATE") == 0)
-        return ALTERNATE;
-    else if (strcmp(t.tokencategory, "STATUS") == 0)
-        return STATUS;
-    else if (strcmp(t.tokencategory, "IS") == 0)
-        return IS;
-    else if (strcmp(t.tokencategory, "BLOCK") == 0)
-        return BLOCK;
-    else if (strcmp(t.tokencategory, "CONTAINS") == 0)
-        return CONTAINS;
-    else if (strcmp(t.tokencategory, "RECORDS") == 0)
-        return RECORDS;
-    else if (strcmp(t.tokencategory, "ERROR") == 0)
-        return ERROR;
-    else if (strcmp(t.tokencategory, "IDENTIFIER") == 0) {
-        bool isParagraphName = false;
+    return NULL;
+}
 
-        if (inProcedureDivision &&
-            t.column >= 8 &&
-            t.column <= 11 &&
-            currentToken < tokens.length &&
-            (strcmp(tokens.items[currentToken].tokencategory, "DOT") == 0 ||
-             strcmp(tokens.items[currentToken].tokencategory, "SECTION") == 0)) {
-            isParagraphName = true;
-        }
-
-        if ((currentToken >= 2 &&
-             strcmp(tokens.items[currentToken - 2].tokencategory, "PERFORM") == 0) ||
-            (currentToken >= 3 &&
-             strcmp(tokens.items[currentToken - 2].tokencategory, "TO") == 0 &&
-             strcmp(tokens.items[currentToken - 3].tokencategory, "GO") == 0)) {
-            isParagraphName = true;
-        }
-
-        yylval.sval = strdup(t.lexeme);
-        if (yylval.sval == NULL) {
-            fprintf(stderr, "Erro: memoria insuficiente.\n");
-            exit(EXIT_FAILURE);
-        }
-
-        if (isParagraphName) {
-            fprintf(stderr, "LEXER: nome de paragrafo=%s\n", t.lexeme);
-            return PARAGRAPH_NAME;
-        }
-
-        return IDENTIFIER;
+static int lookup_category_token(const char *category) {
+    for (int i = 0; keyword_table[i].category != NULL; i++) {
+        if (strcmp(category, keyword_table[i].category) == 0)
+            return keyword_table[i].token_id;
     }
-    else if (strcmp(t.tokencategory, "NUMERIC") == 0) {
-        yylval.sval = strdup(t.lexeme);
-        if (yylval.sval == NULL) {
-            fprintf(stderr, "Erro: memoria insuficiente.\n");
-            exit(EXIT_FAILURE);
-        }
-        return NUMERIC;
+    for (int i = 0; operator_table[i].category != NULL; i++) {
+        if (strcmp(category, operator_table[i].category) == 0)
+            return operator_table[i].token_id;
     }
-    else if (strcmp(t.tokencategory, "ALPHANUMERIC") == 0) {
-        yylval.sval = strdup(t.lexeme);
-        if (yylval.sval == NULL) {
-            fprintf(stderr, "Erro: memoria insuficiente.\n");
-            exit(EXIT_FAILURE);
-        }
-        return ALPHANUMERIC;
-    }
-    else if (strcmp(t.tokencategory, "OF") == 0) {
-        return OF;
-    }
-    else if (strcmp(t.tokencategory, "TOK_ERROR") == 0) {
-        fprintf(stderr,
-                "Erro lexico na linha %d, coluna %d: %s\n",
-                t.line, t.column, t.lexeme);
-        return YYUNDEF;
-    }
-    else if (strcmp(t.tokencategory, "PIC_STRING") == 0) {
-        yylval.sval = strdup(t.lexeme);
-        if (yylval.sval == NULL) {
-            fprintf(stderr, "Erro: memoria insuficiente.\n");
-            exit(EXIT_FAILURE);
-        }
-        return PIC_STRING;
-    }
-
-    fprintf(stderr,
-            "Token nao reconhecido pelo parser: %s\n",
-            t.tokencategory);
-
     return YYUNDEF;
 }
 
-bool isInvalidCharInColumn7 (char character) {
-    if (character != ' ' && character != 'd' && character != 'D' && character != '*' && character != '/' && character != '-') {
-        printf("caracter invalido na coluna 7: %c\n", character);
+static bool is_paragraph_name(struct Token t, bool in_proc_div) {
+    if (in_proc_div && t.column >= 8 && t.column <= 11 && currentToken < tokens.length) {
+        const char *next = tokens.items[currentToken].tokencategory;
+        if (strcmp(next, "DOT") == 0 || strcmp(next, "SECTION") == 0)
+            return true;
+    }
+
+    if (currentToken >= 2 &&
+        strcmp(tokens.items[currentToken - 2].tokencategory, "PERFORM") == 0) {
         return true;
     }
+
+    if (currentToken >= 3 &&
+        strcmp(tokens.items[currentToken - 2].tokencategory, "TO") == 0 &&
+        strcmp(tokens.items[currentToken - 3].tokencategory, "GO") == 0) {
+        return true;
+    }
+
     return false;
 }
 
-bool isUserDefinedWord(char* lexeme) {
-    int length = strlen(lexeme);
-    bool hasLetter = false;
+int yylex(void) {
+    static bool in_proc_div = false;
 
-    if (length == 0 || length > 30)
-        return false;
+    if (currentToken >= tokens.length)
+        return 0;
 
-    char first = lexeme[0];
-    char last = lexeme[length - 1];
+    struct Token t = tokens.items[currentToken++];
 
-    if (first == '-' || last == '-' ||
-        first == '_' || last == '_')
-        return false;
-
-    for (int i = 0; lexeme[i] != '\0'; i++) {
-        if (isalpha((unsigned char)lexeme[i])) {
-            hasLetter = true;
-        } else if (!isdigit((unsigned char)lexeme[i]) &&
-                   lexeme[i] != '-' &&
-                   lexeme[i] != '_') {
-            return false;
+    if (strcmp(t.tokencategory, "PROCEDURE") == 0) {
+        if (currentToken < tokens.length &&
+            strcmp(tokens.items[currentToken].tokencategory, "DIVISION") == 0) {
+            in_proc_div = true;
         }
+        return PROCEDURE;
     }
 
-    return hasLetter;
+    if (strcmp(t.tokencategory, "IDENTIFIER") == 0) {
+        yylval.sval = safe_strdup(t.lexeme);
+        return is_paragraph_name(t, in_proc_div) ? PARAGRAPH_NAME : IDENTIFIER;
+    }
+
+    if (strcmp(t.tokencategory, "NUMERIC") == 0) {
+        yylval.sval = safe_strdup(t.lexeme);
+        return NUMERIC;
+    }
+
+    if (strcmp(t.tokencategory, "ALPHANUMERIC") == 0) {
+        yylval.sval = safe_strdup(t.lexeme);
+        return ALPHANUMERIC;
+    }
+
+    if (strcmp(t.tokencategory, "PIC_STRING") == 0) {
+        yylval.sval = safe_strdup(t.lexeme);
+        return PIC_STRING;
+    }
+
+    if (strcmp(t.tokencategory, "TOK_ERROR") == 0) {
+        fprintf(stderr, "Lexical error at line %d, col %d: %s\n", t.line, t.column, t.lexeme);
+        return YYUNDEF;
+    }
+
+    int token_id = lookup_category_token(t.tokencategory);
+    if (token_id == YYUNDEF)
+        fprintf(stderr, "Unrecognized token category: %s\n", t.tokencategory);
+
+    return token_id;
 }
 
-bool isNumberWithSigned(char* lexeme) {
-    if (lexeme[0] == '-' || lexeme[0] == '+' )
+static bool is_invalid_col7(int ch) {
+    if (ch != ' ' && ch != 'd' && ch != 'D' && ch != '*' && ch != '/' && ch != '-') {
+        fprintf(stderr, "Invalid character in column 7: %c\n", ch);
         return true;
+    }
     return false;
 }
 
-bool isNumber(char* lexeme) {
-    int start = 0;
-    bool hasDecimalPoint = false;
+static bool is_user_defined_word(const char *lexeme) {
+    size_t len = strlen(lexeme);
+    bool has_letter = false;
 
-    if (isNumberWithSigned(lexeme))
-        start = 1;
+    if (len == 0 || len > 30)
+        return false;
+
+    if (lexeme[0] == '-' || lexeme[len - 1] == '-' ||
+        lexeme[0] == '_' || lexeme[len - 1] == '_')
+        return false;
+
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)lexeme[i];
+        if (isalpha(c))
+            has_letter = true;
+        else if (!isdigit(c) && c != '-' && c != '_')
+            return false;
+    }
+
+    return has_letter;
+}
+
+static bool is_signed_number(const char *lexeme) {
+    return lexeme[0] == '-' || lexeme[0] == '+';
+}
+
+static bool is_number(const char *lexeme) {
+    int start = is_signed_number(lexeme) ? 1 : 0;
+    bool has_dot = false;
 
     if (lexeme[start] == '\0')
         return false;
 
     for (int i = start; lexeme[i] != '\0'; i++) {
-        char c = lexeme[i];
-
-        if (isdigit((unsigned char)c))
+        if (isdigit((unsigned char)lexeme[i]))
             continue;
-
-        if (c == '.') {
-            if (hasDecimalPoint)
-                return false;
-            if (lexeme[i + 1] == '\0')
-                return false;
-            hasDecimalPoint = true;
+        if (lexeme[i] == '.' && !has_dot && lexeme[i + 1] != '\0') {
+            has_dot = true;
             continue;
         }
-
         return false;
     }
     return true;
 }
 
-bool isAlphaNumeric(char* lexeme) {
+static bool is_alphanumeric_literal(const char *lexeme) {
     size_t len = strlen(lexeme);
-    if (len < 2)
-        return false;
-
-    char first = lexeme[0];
-    char last = lexeme[len - 1];
-
-    return (first == '"' && last == '"') || (first == '\'' && last == '\'');
+    if (len < 2) return false;
+    return (lexeme[0] == '"' && lexeme[len - 1] == '"') ||
+           (lexeme[0] == '\'' && lexeme[len - 1] == '\'');
 }
 
-bool isLeftParenthesis (char * lexeme) {
-    return strcmp(lexeme, "(") == 0;
-}
-
-bool isRightParenthesis (char * lexeme) {
-    return strcmp(lexeme, ")") == 0;
-}
-
-bool isDot (char * lexeme) {
-    return strcmp(lexeme, ".") == 0;
-}
-
-bool isMinus (char * lexeme) {
-    return strcmp(lexeme, "-") == 0;
-}
-
-bool isEqual (char * lexeme) {
-    return strcmp(lexeme, "=") == 0;
-}
-
-bool isLess (char * lexeme) {
-    return strcmp(lexeme, "<" ) == 0;
-}
-
-bool isEqualOrLess (char * lexeme) {
-    return strcmp(lexeme, "<=") == 0;
-}
-
-bool isEqualOrGreater (char * lexeme) {
-    return strcmp(lexeme, ">=") == 0;
-}
-
-bool isGreater (char * lexeme) {
-    return strcmp(lexeme, ">") == 0;
-}
-
-struct TokenList tokens = { NULL, 0, 0 };
-
-void exit_nomem(void) {
-    fprintf(stderr, "out of memory\n");
-    exit(1);
-}
-
-static char* keywords[] = {
-    "IDENTIFICATION", "ENVIRONMENT", "DATA", "PROCEDURE", "DIVISION", "SECTION",
-    "PROGRAM-ID", "CONFIGURATION", "INPUT-OUTPUT", "FILE",
-    "WORKING-STORAGE", "LOCAL-STORAGE", "LINKAGE", "SCREEN",
-    "SOURCE-COMPUTER", "OBJECT-COMPUTER", "SPECIAL-NAMES", "DECIMAL-POINT",
-    "FILE-CONTROL", "I-O-CONTROL", "LINE", "SEQUENTIAL",
-    "SELECT", "ASSIGN", "END", "PROGRAM",
-
-    "PIC", "PICTURE", "COMP", "VALUE", "VALUES",
-
-    "ZERO", "ZEROS", "ZEROES", "SPACE", "SPACES",
-
-    "DISPLAY", "ACCEPT", "MOVE", "TO", "PERFORM", "VARYING", "FROM", "BY",
-    "UNTIL", "TIMES", "END-PERFORM", "IF", "THEN", "ELSE", "END-IF",
-    "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "GIVING",
-    "STOP", "RUN", "GOBACK", "EXIT", "CONTINUE", "GO", "INITIALIZE",
-    "CALL", "USING", "COPY", "LENGTH", "END-READ",
-    "OF", "REMAINDER", "ON", "SIZE", "ERROR", "FUNCTION", "OR", "AND",
-    "OCCURS", "INDEXED", "COMMA", "SET", "SEARCH", "AT", "WHEN", "END-SEARCH",
-    "INSPECT", "TALLYING", "CHARACTERS", "ALL",
-    "BEFORE", "AFTER", "INITIAL", "LEADING",
-    "REPLACING", "FIRST", "CONVERTING", "FOR", "FD", 
-    "OPEN", "INPUT", "OUTPUT", "EXTEND", "IO",
-    "CLOSE", "WRITE", "READ", "REWRITE",
-    "ORGANIZATION", "ACCESS", "MODE", "DYNAMIC",
-    "RECORD", "KEY", "ALTERNATE", "STATUS", "IS", "BLOCK", "CONTAINS", "RECORDS", "INTO",
-    "I-O", "START", "INVALID", "NOT", "WITH", "NO", "ADVANCING",
-    "EVALUATE", "OTHER", "END-EVALUATE", "EQUAL", "LESS", "GREATER", "THAN",
-
-    NULL
-};
-
-char* isKeyword(char* lexeme) {
-    if (strcasecmp(lexeme, "ALPHANUMERIC") == 0) return "ALPHANUMERIC_KW";
-    if (strcasecmp(lexeme, "NUMERIC") == 0) return "NUMERIC_KW";
-
-    for (int i = 0; keywords[i] != NULL; i++) {
-        if (strcasecmp(lexeme, keywords[i]) == 0) { 
-            return keywords[i];
-        }
+static bool is_comment_entry(const char *lexeme) {
+    for (int i = 0; comment_entries[i] != NULL; i++) {
+        if (strcasecmp(lexeme, comment_entries[i]) == 0)
+            return true;
     }
-    return NULL;
+    return false;
 }
 
-void addToken(char* tokencategory, char* lexeme, int line, int column) { 
+static bool is_delimiter(int ch) {
+    return ch == ' ' || ch == '\r' || ch == ',' || ch == '.' ||
+           ch == ':' || ch == '*' || ch == '+' || ch == '/' ||
+           ch == '(' || ch == ')';
+}
+
+void addToken(char *tokencategory, char *lexeme, int line, int column) {
     if (tokens.length == tokens.capacity) {
-        size_t new_capacity = tokens.capacity == 0 ? 16 : tokens.capacity * 2;
-        struct Token* new_items = realloc(tokens.items, new_capacity * sizeof(struct Token));
-        if (new_items == NULL) {
-            exit_nomem();
-        }
+        size_t new_cap = tokens.capacity == 0 ? 16 : tokens.capacity * 2;
+        struct Token *new_items = realloc(tokens.items, new_cap * sizeof(struct Token));
+        if (!new_items) exit_nomem();
         tokens.items = new_items;
-        tokens.capacity = new_capacity;
-    }
-
-    char* lexeme_copy = strdup(lexeme);
-    if (lexeme_copy == NULL) {
-        exit_nomem();
+        tokens.capacity = new_cap;
     }
 
     tokens.items[tokens.length].tokencategory = tokencategory;
-    tokens.items[tokens.length].lexeme = lexeme_copy;
+    tokens.items[tokens.length].lexeme = safe_strdup(lexeme);
     tokens.items[tokens.length].line = line;
     tokens.items[tokens.length].column = column;
     tokens.length++;
 }
 
 void freeTokens(void) {
-    for (size_t i = 0; i < tokens.length; i++) {
+    for (size_t i = 0; i < tokens.length; i++)
         free(tokens.items[i].lexeme);
-    }
     free(tokens.items);
     tokens.items = NULL;
     tokens.length = 0;
     tokens.capacity = 0;
 }
 
-void defineTokenCategory(char* lexeme, int line, int column){
-    char* keyword = isKeyword(lexeme);
+void defineTokenCategory(char *lexeme, int line, int column) {
+    const TokenEntry *kw = find_keyword(lexeme);
+    if (kw) {
+        addToken((char *)kw->category, lexeme, line, column);
+        return;
+    }
 
-    if (keyword != NULL) {
-        addToken(keyword, lexeme, line, column);
-    } else {
-        bool isUserDefinedWord_bool = isUserDefinedWord(lexeme);
+    const TokenEntry *op = find_operator(lexeme);
+    if (op) {
+        addToken((char *)op->category, lexeme, line, column);
+        return;
+    }
 
-        if (isUserDefinedWord_bool) {
-            addToken("IDENTIFIER", lexeme, line, column);
-        } else if (isAlphaNumeric(lexeme)) {
-            addToken("ALPHANUMERIC", lexeme, line, column);            
-        } else if (isEqual(lexeme)) {
-            addToken("EQUAL", lexeme, line, column);
-        } else if (isLess(lexeme)) {
-            addToken("LESS", lexeme, line, column);
-        } else if (isEqualOrLess(lexeme)) {
-            addToken("EQUALORLESS", lexeme, line, column);
-        } else if (isEqualOrGreater(lexeme)) {
-            addToken("EQUALORGREATER", lexeme, line, column);
-        } else if (isGreater(lexeme)) {
-            addToken("GREATERTHAN", lexeme, line, column);
-        } else if (isLeftParenthesis(lexeme)) {
-            addToken("LPARENTHESIS", lexeme, line, column);
-        } else if (isRightParenthesis(lexeme)) {
-            addToken("RPARENTHESIS", lexeme, line, column);
-        } else if (isDot(lexeme)) {
-            addToken("DOT", lexeme, line, column);
-        } else if (strcmp(lexeme, ":") == 0) {
-            addToken("COLON", lexeme, line, column);
-        } else if (strcmp(lexeme, ",") == 0) {
-            addToken("COMMA", lexeme, line, column);  
-        } else if (strcmp(lexeme, "+") == 0) {
-            addToken("PLUS", lexeme, line, column);
-        } else if (strcmp(lexeme, "-") == 0) {
-            addToken("MINUS", lexeme, line, column);
-        } else if (strcmp(lexeme, "**") == 0) {
-            addToken("POWER", lexeme, line, column);
-        } else if (strcmp(lexeme, "*") == 0) {
-            addToken("MULTIPLY_OP", lexeme, line, column);
-        } else if (strcmp(lexeme, "/") == 0) {
-            addToken("DIVIDE_OP", lexeme, line, column);
-        } else if (isNumber(lexeme)) {
-            if (isNumberWithSigned(lexeme)) {
-                if (lexeme[0] == '-') {
-                    addToken("MINUS", "-", line, column);
-                } else {
-                    addToken("PLUS", "+", line, column);
-                }
-                addToken("NUMERIC", lexeme + 1, line, column + 1);
-            } else {
-                addToken("NUMERIC", lexeme, line, column);
-            }
+    if (is_user_defined_word(lexeme)) {
+        addToken("IDENTIFIER", lexeme, line, column);
+    } else if (is_alphanumeric_literal(lexeme)) {
+        addToken("ALPHANUMERIC", lexeme, line, column);
+    } else if (is_number(lexeme)) {
+        if (is_signed_number(lexeme)) {
+            addToken(lexeme[0] == '-' ? "MINUS" : "PLUS", lexeme[0] == '-' ? "-" : "+", line, column);
+            addToken("NUMERIC", lexeme + 1, line, column + 1);
         } else {
-            printf("token invalido: %s (linha %d)\n", lexeme, line);
-            addToken("TOK_ERROR", lexeme, line, column);
+            addToken("NUMERIC", lexeme, line, column);
+        }
+    } else {
+        fprintf(stderr, "Invalid token: %s (line %d)\n", lexeme, line);
+        addToken("TOK_ERROR", lexeme, line, column);
+    }
+}
+
+static void append_char(char *buf, size_t size, int ch, int line, int col, int *start_line, int *start_col) {
+    size_t len = strlen(buf);
+    if (len == 0) {
+        *start_line = line;
+        *start_col = col;
+    }
+    if (len < size - 1) {
+        buf[len] = (char)ch;
+        buf[len + 1] = '\0';
+    } else {
+        fprintf(stderr, "Lexeme too long at line %d, col %d\n", *start_line, *start_col);
+    }
+}
+
+static int skip_to_eol(FILE *fp) {
+    int ch;
+    while ((ch = fgetc(fp)) != '\n' && ch != EOF) {}
+    return ch;
+}
+
+static void skip_sequence_area(FILE *fp, int *line) {
+    for (int skipped = 0; skipped < 6; skipped++) {
+        int ch = fgetc(fp);
+        if (ch == EOF) return;
+        if (ch == '\n') {
+            (*line)++;
+            skipped = -1;
         }
     }
 }
 
-void appendToLexeme(char* s, size_t size, int character, int line, int column, int* startLine, int* startColumn) {
-    size_t length = strlen(s);
-
-    if (length == 0) {
-        *startLine = line;
-        *startColumn = column;
+static void emit_delimiter(FILE *fp, int ch, int line, int *col) {
+    if (ch == '*') {
+        int next = fgetc(fp);
+        if (next == '*') {
+            defineTokenCategory("**", line, *col);
+            (*col)++;
+        } else {
+            defineTokenCategory("*", line, *col);
+            if (next != EOF) ungetc(next, fp);
+        }
+        return;
     }
 
-    if (length < size - 1) {
-        s[length] = (char) character;
-        s[length + 1] = '\0';
-    } else {
-        printf("lexema muito longo na linha %d, coluna %d\n", *startLine, *startColumn);
-    }
+    char sym[2] = { (char)ch, '\0' };
+    if (ch != ' ' && ch != '\r')
+        defineTokenCategory(sym, line, *col);
 }
 
-static char* commentEntryKeywords[] = {
-    "AUTHOR", "INSTALLATION", "DATE-WRITTEN", "DATE-COMPILED", "SECURITY", "REMARKS",
-    NULL
-};
+typedef struct {
+    FILE *fp;
+    int line;
+    int col_pos;
+    int start_line;
+    int start_col;
+    char quote_char;
+    bool in_pic;
+    char buf[256];
+} LexerState;
 
-bool isCommentEntry(char* lexeme) {
-    for (int i = 0; commentEntryKeywords[i] != NULL; i++) {
-        if (strcasecmp(lexeme, commentEntryKeywords[i]) == 0)
-            return true;
+static void flush_lexeme(LexerState *st) {
+    if (st->buf[0] == '\0') return;
+    defineTokenCategory(st->buf, st->start_line, st->start_col);
+    if (strcasecmp(st->buf, "PIC") == 0 || strcasecmp(st->buf, "PICTURE") == 0)
+        st->in_pic = true;
+    st->buf[0] = '\0';
+}
+
+static bool handle_col7(LexerState *st, int *ch) {
+    if (st->col_pos != 6 || *ch == '\n') return false;
+
+    if (is_invalid_col7(*ch)) {
+        char invalid[2] = { (char)*ch, '\0' };
+        addToken("TOK_ERROR", invalid, st->line, 7);
+        st->col_pos++;
+        return true;
+    }
+    if (*ch == '*' || *ch == '/' || *ch == 'd' || *ch == 'D') {
+        *ch = skip_to_eol(st->fp);
+        return false;
+    }
+    if (*ch == '-') {
+        *ch = fgetc(st->fp);
+        st->col_pos++;
+        if (st->quote_char != 0) {
+            while (*ch == ' ' && st->col_pos < 72) {
+                *ch = fgetc(st->fp);
+                st->col_pos++;
+            }
+            if (*ch == st->quote_char) {
+                st->col_pos++;
+                return true;
+            }
+        }
     }
     return false;
 }
 
-void readCharByChar(char * file) {
-    FILE *filePointer = NULL;
+static bool handle_pic(LexerState *st, int ch, int col) {
+    if (!st->in_pic) return false;
 
-    int columnCounterPosition = 0;
-    int lineCounter = 1;
-    char quoteChar = 0;
-    bool isInPictureString = false;
+    int next = fgetc(st->fp);
+    if (next != EOF) ungetc(next, st->fp);
 
-    int startLine = 0;
-    int startColumn = 0;
-    
-    int thisCharacter;
-    char s[256];
-    memset(s, 0, sizeof(s));
-    filePointer = fopen(file, "r");
-    
-    if (filePointer == NULL) {
-        perror("Error in file pointer ");
+    bool next_blank = (next == ' ' || next == '\n' || next == '\r' || next == EOF);
+    bool ends_pic = (ch == ' ' || ch == '\r' || ((ch == '.' || ch == ',') && next_blank));
+
+    if (!ends_pic) {
+        append_char(st->buf, sizeof(st->buf), ch, st->line, col, &st->start_line, &st->start_col);
+        st->col_pos++;
+        return true;
+    }
+    if (st->buf[0] != '\0' && strcasecmp(st->buf, "IS") != 0) {
+        addToken("PIC_STRING", st->buf, st->start_line, st->start_col);
+        st->buf[0] = '\0';
+        st->in_pic = false;
+    }
+    return false;
+}
+
+static bool handle_quotes(LexerState *st, int ch, int col) {
+    if (st->quote_char == 0 && (ch == '"' || ch == '\'')) {
+        flush_lexeme(st);
+        st->quote_char = (char)ch;
+        append_char(st->buf, sizeof(st->buf), ch, st->line, col, &st->start_line, &st->start_col);
+        st->col_pos++;
+        return true;
+    }
+    if (st->quote_char != 0) {
+        append_char(st->buf, sizeof(st->buf), ch, st->line, col, &st->start_line, &st->start_col);
+        if (ch == st->quote_char) {
+            st->quote_char = 0;
+            flush_lexeme(st);
+        }
+        st->col_pos++;
+        return true;
+    }
+    return false;
+}
+
+void readCharByChar(char *file) {
+    FILE *fp = fopen(file, "r");
+    if (!fp) {
+        perror("Error opening file");
         return;
     }
 
-    fseek(filePointer, 6, SEEK_CUR);
-    columnCounterPosition = 6;
-    
-    while ((thisCharacter = fgetc(filePointer)) != EOF) {
+    LexerState st = { .fp = fp, .line = 1, .col_pos = 6 };
+    skip_sequence_area(st.fp, &st.line);
 
-        if (columnCounterPosition >= 72 && thisCharacter != '\n') {
-            while ((thisCharacter = fgetc(filePointer)) != '\n' && thisCharacter != EOF) {}
-            if (thisCharacter == EOF) {
-                break;
-            }
-        }
-        
-        if (columnCounterPosition == 6 && thisCharacter != '\n') {
-            if (isInvalidCharInColumn7(thisCharacter)) {
-                char invalid[2] = { (char) thisCharacter, '\0' };
-                addToken("TOK_ERROR", invalid, lineCounter, 7);
-                columnCounterPosition++;
-                continue;
-            }
-            if (thisCharacter == '*' || thisCharacter == '/' || thisCharacter == 'd' || thisCharacter == 'D') {
-                while ((thisCharacter = fgetc(filePointer)) != '\n' && thisCharacter != EOF) {}
-                if (thisCharacter == EOF) {
-                    break;
-                }
-            }
+    int ch;
+    while ((ch = fgetc(st.fp)) != EOF) {
+        if (st.col_pos >= 72 && ch != '\n') ch = skip_to_eol(st.fp);
+        if (ch == EOF) break;
+        if (handle_col7(&st, &ch)) continue;
+        if (ch == EOF) break;
 
-            if (thisCharacter == '-') {
-                thisCharacter = fgetc(filePointer);
-                columnCounterPosition++;
-                if (quoteChar != 0) {
-                    while (thisCharacter == ' ' && columnCounterPosition < 72) {
-                        thisCharacter = fgetc(filePointer);
-                        columnCounterPosition++;
-                    }
-                    if (thisCharacter == quoteChar) {
-                        columnCounterPosition++;
-                        continue;
-                    }
-                }
-            }
-        }
-        
-
-        if (thisCharacter == '\n') {
-            lineCounter++;
-            columnCounterPosition = 6;
-
-            for (int skipped = 0; skipped < 6; skipped++) {
-                thisCharacter = fgetc(filePointer);
-                if (thisCharacter == EOF)
-                    break;
-                if (thisCharacter == '\n') {
-                    lineCounter++;
-                    skipped = -1;
-                }
-            }
+        if (ch == '\n') {
+            st.line++;
+            st.col_pos = 6;
+            skip_sequence_area(st.fp, &st.line);
             continue;
         }
 
-        int column = columnCounterPosition + 1;
+        int col = st.col_pos + 1;
+        if (handle_pic(&st, ch, col) || handle_quotes(&st, ch, col)) continue;
 
-        if (isInPictureString) {
-            int nextCharacter = fgetc(filePointer);
-            if (nextCharacter != EOF) {
-                ungetc(nextCharacter, filePointer);
-            }
-
-            bool nextIsBlank = nextCharacter == ' ' || nextCharacter == '\n' || nextCharacter == '\r' || nextCharacter == EOF;
-            bool endsPicture = thisCharacter == ' ' || thisCharacter == '\r' || ((thisCharacter == '.' || thisCharacter == ',') && nextIsBlank);
-
-            if (!endsPicture) {
-                appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
-                columnCounterPosition++;
-                continue;
-            }
-
-            if (*s != 0 && strcasecmp(s, "IS") != 0) {
-                addToken("PIC_STRING", s, startLine, startColumn);
-                memset(s, 0, sizeof(s));
-                isInPictureString = false;
-            }
-        }
-
-        if (quoteChar == 0 && (thisCharacter == '"' || thisCharacter == '\'')) {
-            if (*s != 0) {
-                defineTokenCategory(s, startLine, startColumn);
-                memset(s, 0, sizeof(s));
-            }
-            quoteChar = (char) thisCharacter;
-            appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
-            columnCounterPosition++;
-            continue;
-        } else if (quoteChar != 0) {
-            appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
-            if (thisCharacter == quoteChar) {
-                quoteChar = 0;
-                defineTokenCategory(s, startLine, startColumn);
-                memset(s, 0, sizeof(s));
-            }
-            columnCounterPosition++;
-            continue;
-        }
-        
-        if (thisCharacter == '.' && *s != 0 && isNumber(s)) {
-            int nextCharacter = fgetc(filePointer);
-            ungetc(nextCharacter, filePointer);
-
-            if (isdigit((unsigned char)nextCharacter)) {
-                appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
-                columnCounterPosition++;
+        if (ch == '.' && st.buf[0] != '\0' && is_number(st.buf)) {
+            int next = fgetc(st.fp);
+            if (next != EOF) ungetc(next, st.fp);
+            if (isdigit((unsigned char)next)) {
+                append_char(st.buf, sizeof(st.buf), ch, st.line, col, &st.start_line, &st.start_col);
+                st.col_pos++;
                 continue;
             }
         }
 
-        if (thisCharacter != ' ' &&
-           thisCharacter != '\r' &&
-           thisCharacter != ',' &&
-           thisCharacter != '.' &&
-           thisCharacter != ':' &&
-           thisCharacter != '*' &&
-           thisCharacter != '+' &&
-           thisCharacter != '/' &&
-           thisCharacter != '(' &&
-           thisCharacter != ')') {
-            appendToLexeme(s, sizeof(s), thisCharacter, lineCounter, column, &startLine, &startColumn);
-
+        if (!is_delimiter(ch)) {
+            append_char(st.buf, sizeof(st.buf), ch, st.line, col, &st.start_line, &st.start_col);
         } else {
-            if (*s != 0) {
-                if (isCommentEntry(s)) {
-                    memset(s, 0, sizeof(s));
-                    while ((thisCharacter = fgetc(filePointer)) != '\n' && thisCharacter != EOF) {}
-                    ungetc(thisCharacter, filePointer);
-                    continue;
-                }
-
-                defineTokenCategory(s, startLine, startColumn);
-
-                if (strcasecmp(s, "PIC") == 0 || strcasecmp(s, "PICTURE") == 0)
-                    isInPictureString = true;
-
-                memset(s, 0, sizeof(s));
+            if (st.buf[0] != '\0' && is_comment_entry(st.buf)) {
+                st.buf[0] = '\0';
+                if (skip_to_eol(st.fp) != EOF) ungetc('\n', st.fp);
+                continue;
             }
-
-            if (thisCharacter == '.') {
-                defineTokenCategory(".", lineCounter, column);
-            }
-
-            if (thisCharacter == ',') {
-                addToken("COMMA", ",", lineCounter, column);
-            }
-
-            if (thisCharacter == ':') {
-                addToken("COLON", ":", lineCounter, column);
-            }
-
-            if (thisCharacter == '(') {
-                defineTokenCategory("(", lineCounter, column);
-            }
-
-            if (thisCharacter == ')') {
-                defineTokenCategory(")", lineCounter, column);
-            }
-
-            if (thisCharacter == '*') {
-                int nextCharacter = fgetc(filePointer);
-
-                if (nextCharacter == '*') {
-                    defineTokenCategory("**", lineCounter, column);
-                    columnCounterPosition++;
-                } else {
-                    defineTokenCategory("*", lineCounter, column);
-
-                    if (nextCharacter != EOF) {
-                        ungetc(nextCharacter, filePointer);
-                    }
-                }
-            }
-
-            if (thisCharacter == '+') {
-                defineTokenCategory("+", lineCounter, column);
-            }
-
-            if (thisCharacter == '/') {
-                defineTokenCategory("/", lineCounter, column);
-            }
+            flush_lexeme(&st);
+            emit_delimiter(st.fp, ch, st.line, &st.col_pos);
         }
-
-        columnCounterPosition++;
+        st.col_pos++;
     }
 
-    if (*s != 0) {
-        defineTokenCategory(s, startLine, startColumn);
-    }
-    
-    fclose(filePointer);
+    flush_lexeme(&st);
+    fclose(st.fp);
 }
