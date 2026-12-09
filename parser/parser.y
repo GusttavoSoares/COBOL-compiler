@@ -101,6 +101,7 @@ void yyerror(const char *s);
 %token EQUALORGREATER
 %token LPARENTHESIS
 %token RPARENTHESIS
+%token COMMA
 
 %token <sval> IDENTIFIER
 %token <sval> NUMERIC
@@ -113,7 +114,13 @@ void yyerror(const char *s);
 %token SIZE
 %token ERROR
 %token FUNCTION
-
+%token OCCURS
+%token INDEXED
+%token SET
+%token SEARCH
+%token AT
+%token WHEN
+%token END_SEARCH
 
 %type <sval> value
 %type <sval> data_level
@@ -123,6 +130,9 @@ void yyerror(const char *s);
 %type <sval> identifier_reference
 %type <sval> value_list
 %type <sval> expression
+%type <sval> display_argument
+%type <sval> display_arguments
+%type <sval> subscript
 
 %start prog
 
@@ -228,14 +238,27 @@ data_declarations:
     | data_declarations data_declaration
     ;
 
+table_clause:
+    %empty
+  | OCCURS NUMERIC TIMES
+    {
+        free($2);
+    }
+  | OCCURS NUMERIC TIMES INDEXED BY IDENTIFIER
+    {
+        free($2);
+        free($6);
+    }
+;
 data_declaration:
-    data_level IDENTIFIER DOT
+    data_level IDENTIFIER table_clause DOT
     {
         printf("Grupo de dados: nivel %s, nome %s\n", $1, $2);
+
         free($1);
         free($2);
     }
-    | data_level IDENTIFIER picture initial_value DOT
+  | data_level IDENTIFIER picture initial_value table_clause DOT
     {
         printf("Variavel: nivel %s, nome %s\n", $1, $2);
         printf("Picture: %s\n", $3);
@@ -245,7 +268,7 @@ data_declaration:
         free($3);
         free($4);
     }
-    | data_level IDENTIFIER picture DOT
+  | data_level IDENTIFIER picture table_clause DOT
     {
         printf("Variavel: nivel %s, nome %s\n", $1, $2);
         printf("Picture: %s\n", $3);
@@ -254,7 +277,7 @@ data_declaration:
         free($2);
         free($3);
     }
-    ;
+;
 
 data_level:
     NUMERIC
@@ -380,12 +403,23 @@ statement:
   | stop_statement
   | perform_statement
   | if_statement
+  | set_statement
+  | search_statement
 ;
 
 compute_statement:
     COMPUTE IDENTIFIER EQUAL expression optional_dot
     {
         printf("COMPUTE encontrado: %s\n", $2);
+        free($2);
+        free($4);
+    }
+;
+
+set_statement:
+    SET IDENTIFIER TO value optional_dot
+    {
+        printf("SET encontrado.\n");
         free($2);
         free($4);
     }
@@ -412,16 +446,16 @@ display_statement:
     DISPLAY display_arguments optional_dot
     {
         printf("Comando DISPLAY encontrado.\n");
+        free($2);
     }
 ;
 
 perform_statement:
-    PERFORM PARAGRAPH_NAME
+    PERFORM PARAGRAPH_NAME optional_dot
     {
         printf("PERFORM encontrado: %s\n", $2);
         free($2);
     }
-
   | PERFORM PARAGRAPH_NAME UNTIL condition optional_dot
     {
         printf("PERFORM UNTIL encontrado: %s\n", $2);
@@ -431,6 +465,21 @@ perform_statement:
 
 condition:
     value EQUAL value
+    {
+        free($1);
+        free($3);
+    }
+  | value GREATERTHAN value
+    {
+        free($1);
+        free($3);
+    }
+  | value EQUALORLESS value
+    {
+        free($1);
+        free($3);
+    }
+  | value EQUALORGREATER value
     {
         free($1);
         free($3);
@@ -448,31 +497,29 @@ optional_dot:
 
 display_arguments:
     display_argument
-    | display_arguments display_argument
-    ;
+    {
+        $$ = $1;
+    }
+  | display_arguments display_argument
+    {
+        $$ = $1;
+        free($2);
+    }
+;
 
 display_argument:
     value
-    {
-        free($1);
-    }
-    ;
+;
 
 on_size_error:
     ON SIZE ERROR DISPLAY display_arguments
     {
-        printf("Bloco ON SIZE ERROR encontrado.\n");
+        free($5);
     }
 ;
 
 move_statement:
-    MOVE identifier_reference TO identifier_list optional_dot
-    {
-        printf("MOVE encontrado.\n");
-        free($2);
-        free($4);
-    }
-  | MOVE value TO identifier_list optional_dot
+    MOVE value TO identifier_list optional_dot
     {
         printf("MOVE encontrado.\n");
         free($2);
@@ -481,12 +528,11 @@ move_statement:
 ;
 
 identifier_list:
-    IDENTIFIER
+    identifier_reference
     {
-        $$ = strdup($1);
-        free($1);
+        $$ = $1;
     }
-  | identifier_list IDENTIFIER
+  | identifier_list identifier_reference
     {
         char *temp = realloc($1, strlen($1) + strlen($2) + 2);
 
@@ -501,7 +547,22 @@ identifier_list:
         $$ = temp;
         free($2);
     }
-    ;
+  | identifier_list COMMA identifier_reference
+    {
+        char *temp = realloc($1, strlen($1) + strlen($3) + 2);
+
+        if (temp == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        strcat(temp, " ");
+        strcat(temp, $3);
+
+        $$ = temp;
+        free($3);
+    }
+;
 
 accept_statement:
     ACCEPT IDENTIFIER DOT
@@ -511,40 +572,55 @@ accept_statement:
     }
     ;
 
+search_statement:
+    SEARCH IDENTIFIER
+    search_clauses
+    END_SEARCH optional_dot
+    {
+        printf("SEARCH encontrado.\n");
+        free($2);
+    }
+;
+
+search_clauses:
+    AT END display_statement
+    WHEN condition statement_list
+;
+
 value:
     NUMERIC
     {
         $$ = $1;
     }
-    | ALPHANUMERIC
+  | ALPHANUMERIC
     {
         $$ = $1;
     }
-    | IDENTIFIER
+  | identifier_reference
     {
         $$ = $1;
     }
-    | ZERO
+  | ZERO
     {
         $$ = strdup("ZERO");
     }
-    | ZEROS
+  | ZEROS
     {
         $$ = strdup("ZEROS");
     }
-    | ZEROES
+  | ZEROES
     {
         $$ = strdup("ZEROES");
     }
-    | SPACE
+  | SPACE
     {
         $$ = strdup("SPACE");
     }
-    | SPACES
+  | SPACES
     {
         $$ = strdup("SPACES");
     }
-    | FUNCTION IDENTIFIER LPARENTHESIS IDENTIFIER RPARENTHESIS
+  | FUNCTION IDENTIFIER LPARENTHESIS IDENTIFIER RPARENTHESIS
     {
         $$ = malloc(strlen($2) + strlen($4) + 11);
 
@@ -672,8 +748,23 @@ arithmetic_statement:
     }
 ;
 
+subscript:
+    IDENTIFIER
+    {
+        $$ = $1;
+    }
+  | NUMERIC
+    {
+        $$ = $1;
+    }
+;
+
 identifier_reference:
-    IDENTIFIER OF IDENTIFIER
+    IDENTIFIER
+    {
+        $$ = $1;
+    }
+  | IDENTIFIER OF IDENTIFIER
     {
         $$ = malloc(strlen($1) + strlen($3) + 5);
 
@@ -686,6 +777,35 @@ identifier_reference:
 
         free($1);
         free($3);
+    }
+  | IDENTIFIER LPARENTHESIS subscript RPARENTHESIS
+    {
+        $$ = malloc(strlen($1) + strlen($3) + 3);
+
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        sprintf($$, "%s(%s)", $1, $3);
+
+        free($1);
+        free($3);
+    }
+  | IDENTIFIER LPARENTHESIS subscript COMMA subscript RPARENTHESIS
+    {
+        $$ = malloc(strlen($1) + strlen($3) + strlen($5) + 4);
+
+        if ($$ == NULL) {
+            perror("Erro de memoria");
+            exit(EXIT_FAILURE);
+        }
+
+        sprintf($$, "%s(%s,%s)", $1, $3, $5);
+
+        free($1);
+        free($3);
+        free($5);
     }
 ;
 

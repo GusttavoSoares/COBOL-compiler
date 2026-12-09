@@ -257,6 +257,30 @@ int yylex(void) {
 
     else if (strcmp(t.tokencategory, "POWER") == 0)
         return POWER;
+    
+    else if (strcmp(t.lexeme, "OCCURS") == 0)
+        return OCCURS;
+
+    else if (strcmp(t.lexeme, "INDEXED") == 0)
+        return INDEXED;
+
+    else if (strcmp(t.tokencategory, "COMMA") == 0)
+        return COMMA;
+    
+    else if (strcasecmp(t.lexeme, "SET") == 0)
+        return SET;
+
+    else if (strcmp(t.tokencategory, "SEARCH") == 0)
+        return SEARCH;
+
+    else if (strcmp(t.tokencategory, "AT") == 0)
+    return AT;
+
+    else if (strcmp(t.tokencategory, "WHEN") == 0)
+        return WHEN;
+
+    else if (strcmp(t.tokencategory, "END-SEARCH") == 0)
+        return END_SEARCH;
 
     else if (strcmp(t.tokencategory, "ERROR") == 0)
         return ERROR;
@@ -532,7 +556,8 @@ static char* keywords[] = {
     "DISPLAY", "ACCEPT", "MOVE", "TO", "PERFORM", "VARYING", "FROM", "BY",
     "UNTIL", "TIMES", "END-PERFORM", "IF", "THEN", "ELSE", "END-IF",
     "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "COMPUTE", "GIVING",
-    "STOP", "RUN", "GOBACK", "OF", "REMAINDER", "ON", "SIZE", "ERROR", "FUNCTION", "OR",
+    "STOP", "RUN", "GOBACK", "OF", "REMAINDER", "ON", "SIZE", "ERROR", "FUNCTION", "OR", 
+    "OCCURS", "INDEXED", "COMMA", "SET", "SEARCH", "AT", "WHEN", "END-SEARCH",
 
     NULL // fim da lista
 };
@@ -607,6 +632,8 @@ void  defineTokenCategory(char* lexeme, int line, int column){
             addToken("RPARENTHESIS", lexeme, line, column);
         } else if (isDot(lexeme)) {
             addToken("DOT", lexeme, line, column);
+        } else if (strcmp(lexeme, ",") == 0) {
+            addToken("COMMA", lexeme, line, column);  
         } else if (strcmp(lexeme, "+") == 0) {
             addToken("PLUS", lexeme, line, column);
 
@@ -820,6 +847,10 @@ void readCharByChar(char * file) {
 
             if (thisCharacter == '.') {
                 defineTokenCategory(".", lineCounter, column);
+            }
+
+            if (thisCharacter == ',') {
+                addToken("COMMA", ",", lineCounter, column);
             }
 
             if (thisCharacter == '(') {
