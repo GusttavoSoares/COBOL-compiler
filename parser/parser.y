@@ -59,6 +59,7 @@ void yyerror(const char *s);
 %token PERFORM
 %token VARYING
 %token FROM
+%token FOR
 %token BY
 %token UNTIL
 %token TIMES
@@ -121,6 +122,18 @@ void yyerror(const char *s);
 %token AT
 %token WHEN
 %token END_SEARCH
+
+%token INSPECT
+%token TALLYING
+%token CHARACTERS
+%token ALL
+%token BEFORE
+%token AFTER
+%token INITIAL
+%token LEADING
+%token REPLACING
+%token FIRST
+%token CONVERTING
 
 %type <sval> value
 %type <sval> data_level
@@ -405,6 +418,94 @@ statement:
   | if_statement
   | set_statement
   | search_statement
+  | inspect_statement
+;
+
+inspect_statement:
+    INSPECT IDENTIFIER TALLYING IDENTIFIER tallying_clauses optional_dot
+    {
+        printf("INSPECT TALLYING encontrado.\n");
+        free($2);
+        free($4);
+    }
+  | INSPECT IDENTIFIER REPLACING replacing_clauses optional_dot
+    {
+        printf("INSPECT REPLACING encontrado.\n");
+        free($2);
+    }
+  | INSPECT IDENTIFIER CONVERTING value TO value optional_dot
+    {
+        printf("INSPECT CONVERTING encontrado.\n");
+        free($2);
+        free($4);
+        free($6);
+    }
+;
+
+replacing_clauses:
+    replacing_clause
+  | replacing_clauses replacing_clause
+;
+
+replacing_clause:
+    FIRST value BY value
+    {
+        free($2);
+        free($4);
+    }
+  | ALL value BY value
+    {
+        free($2);
+        free($4);
+    }
+  | CHARACTERS BY value
+    {
+        free($3);
+    }
+  | ALL value BY value AFTER INITIAL value BEFORE INITIAL value
+    {
+        free($2);
+        free($4);
+        free($7);
+        free($10);
+    }
+  | ALL value BY value AFTER INITIAL value
+    {
+        free($2);
+        free($4);
+        free($7);
+    }
+  | ALL value BY value BEFORE INITIAL value
+    {
+        free($2);
+        free($4);
+        free($7);
+    }
+;
+
+tallying_clauses:
+    tallying_clause
+  | tallying_clauses tallying_clause
+;
+
+tallying_clause:
+    FOR CHARACTERS
+  | FOR ALL value
+    {
+        free($3);
+    }
+  | FOR CHARACTERS BEFORE INITIAL value
+    {
+        free($5);
+    }
+  | FOR CHARACTERS AFTER INITIAL value
+    {
+        free($5);
+    }
+  | FOR LEADING value
+    {
+        free($3);
+    }
 ;
 
 compute_statement:
