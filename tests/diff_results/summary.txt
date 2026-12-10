@@ -5,3 +5,4 @@ OK       exemplos2/CAD0005A.cbl
 OK       exemplos2/CAIXAREG.cbl
 OK       exemplos2/CALCMD01.cbl
 OK       exemplos2/PROG024A.cbl
+SKIP     exemplos2/PROGDATA.cbl (GnuCOBOL: error: executable program requested but PROCEDURE/ENTRY has USING clause)
