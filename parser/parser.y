@@ -63,7 +63,7 @@ void yyerror(const char *s);
 %token ALTER PROCEED UNSTRING DELIMITED END_UNSTRING CRT CURSOR
 %token END_WRITE END_START
 %token CORRESPONDING
-
+%token SD SORT
 %type <sval> func_expr
 %type <sval> func_args
 %type <ival> occurs_nonempty
@@ -359,6 +359,47 @@ file_description:
         sem_check_file_exists($2);
         free($2);
     }
+  | SD IDENTIFIER fd_clauses DOT data_declarations
+    {
+        sem_check_file_exists($2);
+        free($2);
+    }
+;
+
+sort_key_clause:
+    %empty
+  | ON ASCENDING KEY sort_key_list
+  | ON ASCENDING KEY IS sort_key_list
+  | ON DESCENDING KEY sort_key_list
+  | ON DESCENDING KEY IS sort_key_list
+  | ASCENDING KEY sort_key_list
+  | ASCENDING KEY IS sort_key_list
+  | DESCENDING KEY sort_key_list
+  | DESCENDING KEY IS sort_key_list
+;
+
+sort_key_list:
+    identifier_reference { sem_check_var_exists($1); free($1); }
+  | sort_key_list identifier_reference { sem_check_var_exists($2); free($2); }
+;
+
+sort_io_clause:
+    USING IDENTIFIER GIVING IDENTIFIER
+    {
+        sem_check_file_exists($2);
+        sem_check_file_exists($4);
+        free($2); free($4);
+    }
+  | USING IDENTIFIER { sem_check_file_exists($2); free($2); }
+  | GIVING IDENTIFIER { sem_check_file_exists($2); free($2); }
+;
+
+sort_statement:
+    SORT IDENTIFIER sort_key_clause sort_io_clause optional_dot
+    {
+        sem_check_file_exists($2);
+        free($2);
+    }
 ;
 
 working_storage_section:
@@ -528,6 +569,7 @@ statement:
   | call_statement
   | alter_statement
   | unstring_statement
+  | sort_statement
 ;
 
 exit_statement:
@@ -1002,6 +1044,9 @@ condition:
   | cond_val EQUALORGREATER cond_val { sem_check_var_exists($1); sem_check_var_exists($3); cg_cond_cmp($1, ">=", $3); free($1); free($3); }
   | cond_val IS NUMERIC_KW { sem_check_var_exists($1); cg_cond_is_numeric($1, false); free($1); }
   | cond_val IS NOT NUMERIC_KW { sem_check_var_exists($1); cg_cond_is_numeric($1, true); free($1); }
+  | condition AND literal_val { cg_cond_logic("AND"); cg_cond_or_value($3); free($3); }
+  | condition AND NOT literal_val { cg_cond_logic("AND"); cg_cond_or_value($4); free($4); }
+  | condition OR NOT literal_val { cg_cond_logic("OR"); cg_cond_or_value($4); free($4); }
 ;
 
 optional_dot:
@@ -1175,13 +1220,37 @@ arithmetic_statement:
         cg_add($2, $4, NULL);
         free($2); free($4);
     }
+  | ADD CORRESPONDING value TO identifier_list optional_rounded optional_dot
+    {
+        sem_check_var_exists($3); sem_check_var_exists($5);
+        cg_add($3, $5, NULL);
+        free($3); free($5);
+    }
+  | SUBTRACT CORRESPONDING value FROM identifier_list optional_rounded optional_dot
+    {
+        sem_check_var_exists($3); sem_check_var_exists($5);
+        cg_subtract($3, $5, NULL);
+        free($3); free($5);
+    }
   | SUBTRACT value_list FROM identifier_list optional_rounded optional_dot
     {
         sem_check_numeric($2); sem_check_numeric($4);
         cg_subtract($2, $4, NULL);
         free($2); free($4);
     }
+  | SUBTRACT value_list FROM identifier_list optional_rounded on_size_error optional_dot
+    {
+        sem_check_numeric($2); sem_check_numeric($4);
+        cg_subtract($2, $4, NULL);
+        free($2); free($4);
+    }
   | SUBTRACT value_list FROM identifier_list GIVING identifier_list optional_rounded optional_dot
+    {
+        sem_check_numeric($2); sem_check_numeric($4); sem_check_numeric($6);
+        cg_subtract($2, $4, $6);
+        free($2); free($4); free($6);
+    }
+  | SUBTRACT value_list FROM identifier_list GIVING identifier_list optional_rounded on_size_error optional_dot
     {
         sem_check_numeric($2); sem_check_numeric($4); sem_check_numeric($6);
         cg_subtract($2, $4, $6);

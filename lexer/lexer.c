@@ -84,6 +84,10 @@ static const TokenEntry keyword_table[] = {
     KW("COLUMN", COLUMN), { "COL", "COLUMN", COLUMN },
     KW("CORRESPONDING", CORRESPONDING),
     { "CORR", "CORRESPONDING", CORRESPONDING },
+    KW("SD", SD),
+    KW("SORT", SORT),
+    KW("USING", USING),
+    KW("GIVING", GIVING),
     { NULL, NULL, 0 }
 };
 
