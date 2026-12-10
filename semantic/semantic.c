@@ -101,7 +101,8 @@ static bool is_figurative_or_literal(const char *name) {
     if (isdigit((unsigned char)name[0]) || name[0] == '-' || name[0] == '+') return true;
     if (strcasecmp(name, "ZERO") == 0 || strcasecmp(name, "ZEROS") == 0 ||
         strcasecmp(name, "ZEROES") == 0 || strcasecmp(name, "SPACE") == 0 ||
-        strcasecmp(name, "SPACES") == 0 || strcasecmp(name, "RETURN-CODE") == 0) {
+        strcasecmp(name, "SPACES") == 0 || strcasecmp(name, "RETURN-CODE") == 0 ||
+        strcasecmp(name, "TRUE") == 0 || strcasecmp(name, "FALSE") == 0) {
         return true;
     }
     return false;
@@ -199,6 +200,7 @@ void sem_declare_paragraph(const char *name) {
 }
 
 void sem_check_var_exists(const char *name) {
+    if (strstr(name, " + ") || strstr(name, " - ")) return;
     if (is_from_copybook(name)) return;
     if (is_figurative_or_literal(name)) return;
     if (strncasecmp(name, "FUNCTION ", 9) == 0) return;
@@ -211,8 +213,10 @@ void sem_check_var_exists(const char *name) {
 }
 
 void sem_check_numeric(const char *name) {
+    if (strstr(name, " + ") || strstr(name, " - ")) return;
     if (is_from_copybook(name)) return;
     if (is_figurative_or_literal(name)) return;
+    if (strncasecmp(name, "FUNCTION ", 9) == 0) return;
 
     Symbol *s = sem_lookup(name);
     if (!s) {

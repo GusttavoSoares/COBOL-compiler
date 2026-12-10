@@ -30,6 +30,12 @@ static const TokenEntry keyword_table[] = {
     KW("SELECT", SELECT), KW("ASSIGN", ASSIGN),
     KW("END", END), KW("END-READ", END_READ), KW("PROGRAM", PROGRAM),
     KW("PIC", PIC), KW("PICTURE", PICTURE), KW("COMP", COMP),
+    KW("REDEFINES", REDEFINES), KW("THRU", THRU), { "THROUGH", "THRU", THRU },
+    KW("USAGE", USAGE),
+    { "COMP-1", "COMP", COMP }, { "COMP-2", "COMP", COMP },
+    { "COMP-3", "COMP", COMP }, { "COMP-4", "COMP", COMP },
+    { "COMP-5", "COMP", COMP }, { "BINARY", "COMP", COMP },
+    { "PACKED-DECIMAL", "COMP", COMP },
     KW("VALUE", VALUE), KW("VALUES", VALUES),
     KW("ZERO", ZERO), KW("ZEROS", ZEROS), KW("ZEROES", ZEROES),
     KW("SPACE", SPACE), KW("SPACES", SPACES),
@@ -66,6 +72,18 @@ static const TokenEntry keyword_table[] = {
     KW("EQUAL", EQUAL), KW("LESS", LESS), KW("GREATER", GREATER), KW("THAN", THAN),
     { "ALPHANUMERIC", "ALPHANUMERIC_KW", ALPHANUMERIC_KW },
     { "NUMERIC", "NUMERIC_KW", NUMERIC_KW },
+    { "TRUE", "TRUE_KW", TRUE_KW }, { "FALSE", "FALSE_KW", FALSE_KW },
+    KW("ASCENDING", ASCENDING), KW("DESCENDING", DESCENDING),
+    KW("DUPLICATES", DUPLICATES), KW("ALTER", ALTER),
+    KW("PROCEED", PROCEED), KW("UNSTRING", UNSTRING),
+    KW("DELIMITED", DELIMITED), { "END-UNSTRING", "END-UNSTRING", END_UNSTRING },
+    KW("CRT", CRT), KW("CURSOR", CURSOR),
+    { "END-WRITE", "END-WRITE", END_WRITE },
+    { "END-START", "END-START", END_START },
+    KW("ROUNDED", ROUNDED),
+    KW("COLUMN", COLUMN), { "COL", "COLUMN", COLUMN },
+    KW("CORRESPONDING", CORRESPONDING),
+    { "CORR", "CORRESPONDING", CORRESPONDING },
     { NULL, NULL, 0 }
 };
 
@@ -216,7 +234,7 @@ static bool is_user_defined_word(const char *lexeme) {
     size_t len = strlen(lexeme);
     bool has_letter = false;
 
-    if (len == 0 || len > 30)
+    if (len == 0 || len > 64)
         return false;
 
     if (lexeme[0] == '-' || lexeme[len - 1] == '-' ||
@@ -275,7 +293,7 @@ static bool is_comment_entry(const char *lexeme) {
 static bool is_delimiter(int ch) {
     return ch == ' ' || ch == '\r' || ch == ',' || ch == '.' ||
            ch == ':' || ch == '*' || ch == '+' || ch == '/' ||
-           ch == '(' || ch == ')';
+           ch == '(' || ch == ')' || ch == '=' || ch == '<' || ch == '>';
 }
 
 void addToken(char *tokencategory, char *lexeme, int line, int column) {
@@ -370,8 +388,23 @@ static void emit_delimiter(FILE *fp, int ch, int line, int *col) {
         if (next == '*') {
             defineTokenCategory("**", line, *col);
             (*col)++;
+        } else if (next == '>') {
+            if (skip_to_eol(fp) != EOF) ungetc('\n', fp);
         } else {
             defineTokenCategory("*", line, *col);
+            if (next != EOF) ungetc(next, fp);
+        }
+        return;
+    }
+
+    if (ch == '<' || ch == '>') {
+        int next = fgetc(fp);
+        if (next == '=') {
+            defineTokenCategory(ch == '<' ? "<=" : ">=", line, *col);
+            (*col)++;
+        } else {
+            char sym[2] = { (char)ch, '\0' };
+            defineTokenCategory(sym, line, *col);
             if (next != EOF) ungetc(next, fp);
         }
         return;
