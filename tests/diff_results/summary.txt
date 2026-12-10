@@ -1,0 +1,7 @@
+OK       exemplos2/BUSCA01A.cbl
+SKIP     exemplos2/CAD0002A.cbl (GnuCOBOL: error: executable program requested but PROCEDURE/ENTRY has USING clause)
+OK       exemplos2/CAD0004A.cbl
+OK       exemplos2/CAD0005A.cbl
+OK       exemplos2/CAIXAREG.cbl
+OK       exemplos2/CALCMD01.cbl
+OK       exemplos2/PROG024A.cbl

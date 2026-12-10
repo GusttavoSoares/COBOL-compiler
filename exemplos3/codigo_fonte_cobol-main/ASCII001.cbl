@@ -4,6 +4,7 @@
        DATA DIVISION.
        WORKING-STORAGE SECTION.
        01  WS-CHAR     PIC X VALUE " ".
+       01  WS-CODIGO   PIC 9(3).
 
 
        PROCEDURE DIVISION.

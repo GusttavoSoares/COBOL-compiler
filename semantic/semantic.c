@@ -102,7 +102,9 @@ static bool is_figurative_or_literal(const char *name) {
     if (strcasecmp(name, "ZERO") == 0 || strcasecmp(name, "ZEROS") == 0 ||
         strcasecmp(name, "ZEROES") == 0 || strcasecmp(name, "SPACE") == 0 ||
         strcasecmp(name, "SPACES") == 0 || strcasecmp(name, "RETURN-CODE") == 0 ||
-        strcasecmp(name, "TRUE") == 0 || strcasecmp(name, "FALSE") == 0) {
+        strcasecmp(name, "TRUE") == 0 || strcasecmp(name, "FALSE") == 0 ||
+        strcasecmp(name, "LOW-VALUE") == 0 || strcasecmp(name, "LOW-VALUES") == 0 ||
+        strcasecmp(name, "HIGH-VALUE") == 0 || strcasecmp(name, "HIGH-VALUES") == 0) {
         return true;
     }
     return false;
@@ -197,6 +199,10 @@ void sem_declare_var(int level, const char *name, const char *pic, int occurs) {
 
 void sem_declare_paragraph(const char *name) {
     add_symbol(name, SYM_PARAGRAPH, 0, 0, 0, false, 1);
+}
+
+void sem_declare_screen(const char *name) {
+    add_symbol(name, SYM_SCREEN, 1, 0, 0, false, 1);
 }
 
 void sem_check_var_exists(const char *name) {

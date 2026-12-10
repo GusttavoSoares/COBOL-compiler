@@ -23,6 +23,7 @@ static const TokenEntry keyword_table[] = {
     KW("INPUT-OUTPUT", INPUT_OUTPUT), { "FILE", "FILE", FILE_TOKEN },
     KW("WORKING-STORAGE", WORKING_STORAGE), KW("LOCAL-STORAGE", LOCAL_STORAGE),
     KW("LINKAGE", LINKAGE), KW("SCREEN", SCREEN),
+    KW("BLANK", BLANK),
     KW("SOURCE-COMPUTER", SOURCE_COMPUTER), KW("OBJECT-COMPUTER", OBJECT_COMPUTER),
     KW("SPECIAL-NAMES", SPECIAL_NAMES), KW("DECIMAL-POINT", DECIMAL_POINT),
     KW("FILE-CONTROL", FILE_CONTROL), { "I-O-CONTROL", "I-O-CONTROL", IO_CONTROL },
@@ -118,6 +119,9 @@ static const char *comment_entries[] = {
 struct TokenList tokens = { NULL, 0, 0 };
 size_t currentToken = 0;
 
+/* set by "DECIMAL-POINT IS COMMA": then "1,5" is a numeric literal */
+static bool decimal_comma = false;
+
 static void exit_nomem(void) {
     fprintf(stderr, "Error: out of memory.\n");
     exit(EXIT_FAILURE);
@@ -178,8 +182,26 @@ static bool is_paragraph_name(struct Token t, bool in_proc_div) {
     return false;
 }
 
+static bool in_proc_div = false;
+
+void lexer_reset(void) {
+    currentToken = 0;
+    in_proc_div = false;
+}
+
+/* NOT in front of AT END / ON SIZE ERROR / INVALID KEY is a separate token, so
+   the parser can tell "NOT AT END" from a following condition with one token
+   of lookahead */
+static int not_exception_token(void) {
+    if (currentToken >= tokens.length) return NOT;
+    const char *next = tokens.items[currentToken].tokencategory;
+    if (strcmp(next, "AT") == 0 || strcmp(next, "END") == 0) return NOT_EXC_AT;
+    if (strcmp(next, "ON") == 0 || strcmp(next, "SIZE") == 0) return NOT_EXC_SIZE;
+    if (strcmp(next, "INVALID") == 0) return NOT_EXC_INVALID;
+    return NOT;
+}
+
 int yylex(void) {
-    static bool in_proc_div = false;
 
     if (currentToken >= tokens.length)
         return 0;
@@ -218,6 +240,9 @@ int yylex(void) {
         fprintf(stderr, "Lexical error at line %d, col %d: %s\n", t.line, t.column, t.lexeme);
         return YYUNDEF;
     }
+
+    if (strcmp(t.tokencategory, "NOT") == 0)
+        return not_exception_token();
 
     int token_id = lookup_category_token(t.tokencategory);
     if (token_id == YYUNDEF)
@@ -325,8 +350,85 @@ void freeTokens(void) {
     tokens.capacity = 0;
 }
 
+/* COPY copybooks: "COPY NAME." is replaced by the tokens of the copybook,
+   searched next to the source file being read and in $COBCPY */
+#define MAX_COPY_DEPTH 8
+static char source_dirs[MAX_COPY_DEPTH + 1][1024];
+static int copy_depth = 0;
+
+static void lex_file(const char *file);
+
+static bool file_exists(const char *path) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) return false;
+    fclose(fp);
+    return true;
+}
+
+static bool find_in_dir(const char *dir, const char *name, char *out, size_t out_size) {
+    static const char *exts[] = { "", ".cpy", ".CPY", ".cob", ".COB", ".cbl", ".CBL", NULL };
+    char lower[256];
+    size_t n = strlen(name);
+    if (n >= sizeof(lower)) return false;
+    for (size_t i = 0; i <= n; i++) lower[i] = (char)tolower((unsigned char)name[i]);
+    for (int pass = 0; pass < 2; pass++) {
+        const char *base = pass == 0 ? name : lower;
+        for (int i = 0; exts[i]; i++) {
+            snprintf(out, out_size, "%s%s%s", dir, base, exts[i]);
+            if (file_exists(out)) return true;
+        }
+    }
+    return false;
+}
+
+static bool find_copybook(const char *name, char *out, size_t out_size) {
+    if (find_in_dir(source_dirs[copy_depth], name, out, out_size)) return true;
+    const char *env = getenv("COBCPY");
+    if (!env) return false;
+    char dirs[2048];
+    snprintf(dirs, sizeof(dirs), "%s", env);
+    for (char *d = strtok(dirs, ":"); d; d = strtok(NULL, ":")) {
+        char dir[1100];
+        snprintf(dir, sizeof(dir), "%s/", d);
+        if (find_in_dir(dir, name, out, out_size)) return true;
+    }
+    return false;
+}
+
+static void expand_copy(void) {
+    size_t n = tokens.length;
+    if (n < 3 || strcmp(tokens.items[n - 3].tokencategory, "COPY") != 0) return;
+    struct Token *name_tok = &tokens.items[n - 2];
+    bool is_word = strcmp(name_tok->tokencategory, "IDENTIFIER") == 0;
+    bool is_lit = strcmp(name_tok->tokencategory, "ALPHANUMERIC") == 0;
+    if (!is_word && !is_lit) return;
+    if (copy_depth >= MAX_COPY_DEPTH) {
+        fprintf(stderr, "COPY nested too deeply: %s\n", name_tok->lexeme);
+        return;
+    }
+
+    char name[256];
+    snprintf(name, sizeof(name), "%s", name_tok->lexeme);
+    if (is_lit) {
+        size_t len = strlen(name);
+        if (len >= 2) {
+            memmove(name, name + 1, len - 2);
+            name[len - 2] = '\0';
+        }
+    }
+
+    char path[1400];
+    if (!find_copybook(name, path, sizeof(path))) return;
+
+    for (size_t i = n - 3; i < n; i++) free(tokens.items[i].lexeme);
+    tokens.length = n - 3;
+    lex_file(path);
+}
+
 void defineTokenCategory(char *lexeme, int line, int column) {
     const TokenEntry *kw = find_keyword(lexeme);
+    if (kw && kw->token_id == DECIMAL_POINT)
+        decimal_comma = true;
     if (kw) {
         addToken((char *)kw->category, lexeme, line, column);
         return;
@@ -335,6 +437,7 @@ void defineTokenCategory(char *lexeme, int line, int column) {
     const TokenEntry *op = find_operator(lexeme);
     if (op) {
         addToken((char *)op->category, lexeme, line, column);
+        if (op->token_id == DOT) expand_copy();
         return;
     }
 
@@ -511,11 +614,24 @@ static bool handle_quotes(LexerState *st, int ch, int col) {
 }
 
 void readCharByChar(char *file) {
+    decimal_comma = false;
+    copy_depth = -1;
+    lex_file(file);
+}
+
+static void lex_file(const char *file) {
     FILE *fp = fopen(file, "r");
     if (!fp) {
         perror("Error opening file");
         return;
     }
+
+    copy_depth++;
+    const char *slash = strrchr(file, '/');
+    if (slash)
+        snprintf(source_dirs[copy_depth], sizeof(source_dirs[0]), "%.*s/", (int)(slash - file), file);
+    else
+        source_dirs[copy_depth][0] = '\0';
 
     LexerState st = { .fp = fp, .line = 1, .col_pos = 6 };
     skip_sequence_area(st.fp, &st.line);
@@ -537,11 +653,14 @@ void readCharByChar(char *file) {
         int col = st.col_pos + 1;
         if (handle_pic(&st, ch, col) || handle_quotes(&st, ch, col)) continue;
 
-        if (ch == '.' && st.buf[0] != '\0' && is_number(st.buf)) {
+        /* decimal point inside a numeric literal: "1.5", or "1,5" after
+           DECIMAL-POINT IS COMMA. Otherwise the comma is a separator: "MAX(1,2)" */
+        if ((ch == '.' || (ch == ',' && decimal_comma)) && st.buf[0] != '\0' && is_number(st.buf) &&
+            strchr(st.buf, '.') == NULL) {
             int next = fgetc(st.fp);
             if (next != EOF) ungetc(next, st.fp);
             if (isdigit((unsigned char)next)) {
-                append_char(st.buf, sizeof(st.buf), ch, st.line, col, &st.start_line, &st.start_col);
+                append_char(st.buf, sizeof(st.buf), '.', st.line, col, &st.start_line, &st.start_col);
                 st.col_pos++;
                 continue;
             }
@@ -563,4 +682,5 @@ void readCharByChar(char *file) {
 
     flush_lexeme(&st);
     fclose(st.fp);
+    copy_depth--;
 }

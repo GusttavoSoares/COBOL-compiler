@@ -8,7 +8,8 @@ typedef enum {
     SYM_VAR_ALPHANUMERIC,
     SYM_VAR_GROUP,
     SYM_FILE,
-    SYM_PARAGRAPH
+    SYM_PARAGRAPH,
+    SYM_SCREEN
 } SymbolKind;
 
 typedef struct {
@@ -30,6 +31,7 @@ void sem_declare_file(const char *name);
 void sem_declare_group(int level, const char *name, int occurs);
 void sem_declare_var(int level, const char *name, const char *pic, int occurs);
 void sem_declare_paragraph(const char *name);
+void sem_declare_screen(const char *name);
 
 void sem_check_var_exists(const char *name);
 void sem_check_numeric(const char *name);

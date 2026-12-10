@@ -21,5 +21,6 @@ extern struct TokenList tokens;
 
 void readCharByChar(char* file);
 void freeTokens(void);
+void lexer_reset(void);
 
 #endif

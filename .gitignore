@@ -1,5 +1,3 @@
 .vscode
 compilador
-parser/parser.tab.c
-parser/parser.tab.h
 programa
